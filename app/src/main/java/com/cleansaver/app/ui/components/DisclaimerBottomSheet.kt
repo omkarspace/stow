@@ -61,7 +61,7 @@ fun DisclaimerBottomSheet(
                 Spacer(modifier = Modifier.height(14.dp))
 
                 Text(
-                    text = "Save public media cleanly, with zero clutter.",
+                    text = "Install & use. Zero logins, zero trackers.",
                     style = MaterialTheme.typography.titleLarge,
                     color = StowInkOnDark
                 )
@@ -69,9 +69,10 @@ fun DisclaimerBottomSheet(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 Text(
-                    text = "• 100% on-device — no backend servers or proxies.\n" +
-                        "• Zero ads, zero logins, and zero analytics.\n" +
-                        "• Independent utility unaffiliated with YouTube, Meta, X, Reddit, Pinterest, or TikTok. Respect creator rights.",
+                    text = "• 100% on-device — powered by local yt-dlp + FFmpeg, with zero backend servers.\n" +
+                        "• Zero ads, zero analytics, and zero account credentials required.\n" +
+                        "• Tip: Share any link from YouTube, Instagram, TikTok, X, or Reddit directly to Stow for 1-tap saving.\n" +
+                        "• Independent open-source utility; please respect creator rights and local laws.",
                     style = MaterialTheme.typography.bodySmall,
                     color = StowInkMutedOnDark
                 )

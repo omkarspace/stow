@@ -93,9 +93,18 @@ fun QueueScreen(
             StowCanvasHeader(
                 title = "QUEUE",
                 badgeText = if (activeCount > 0) "$activeCount ACTIVE" else "IDLE",
-                trailingAction = if (hasRetryable || hasFinished) {
+                trailingAction = if (activeCount > 0 || hasRetryable || hasFinished) {
                     {
                         Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (activeCount > 0) {
+                                TextButton(onClick = { homeViewModel.pauseAllQueue() }) {
+                                    Text(
+                                        text = "PAUSE ALL",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = ErrorRedDark
+                                    )
+                                }
+                            }
                             if (hasRetryable) {
                                 TextButton(onClick = { homeViewModel.retryAllFailedQueue() }) {
                                     Text(
@@ -246,7 +255,9 @@ private fun QueueTaskCard(
                 Spacer(modifier = Modifier.height(2.dp))
                 val meta = listOfNotNull(
                     task.format.label,
-                    task.mediaInfo.platform.takeIf { it.isNotBlank() }
+                    task.mediaInfo.platform.takeIf { it.isNotBlank() },
+                    if (task.incognito) "INCOGNITO" else null,
+                    if (!task.format.trimSection.isNullOrBlank()) "TRIMMED" else null
                 ).joinToString(" · ")
                 Text(
                     text = meta,

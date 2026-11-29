@@ -58,7 +58,8 @@ class ShareReceiverViewModel(
             if (ytResult.isSuccess) {
                 val info = ytResult.getOrThrow()
                 if (instantSave) {
-                    val best = info.videoFormats.firstOrNull() ?: info.audioFormats.first()
+                    val qualityPref = userPrefsRepository.qualityPreference.first()
+                    val best = YtDlpEngine.pickPreferredFormat(info, qualityPref)
                     downloadQueueManager.enqueue(mediaInfo = info, format = best)
                     _uiState.value = ShareSheetUiState.Enqueued(info.title)
                 } else {

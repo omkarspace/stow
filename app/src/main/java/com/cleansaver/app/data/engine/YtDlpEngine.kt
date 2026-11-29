@@ -636,6 +636,17 @@ class YtDlpEngine(
             return result
         }
 
+        fun pickPreferredFormat(info: StowMediaInfo, qualityPref: String): StowFormatOption {
+            val videos = info.videoFormats
+            if (videos.isEmpty()) return info.audioFormats.first()
+            if (qualityPref.equals("DATA_SAVER", ignoreCase = true)) {
+                return videos.firstOrNull { it.id == "v_720" }
+                    ?: videos.firstOrNull { it.id == "v_480" }
+                    ?: videos.last()
+            }
+            return videos.first()
+        }
+
         fun formatFileSize(bytes: Long): String {
             if (bytes < 1024L) return "$bytes B"
             val kb = bytes / 1024.0

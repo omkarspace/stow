@@ -12,6 +12,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.work.ForegroundInfo
 import com.cleansaver.app.R
+import com.cleansaver.app.service.DownloadCancelReceiver
 import com.cleansaver.app.ui.home.MainActivity
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
@@ -122,6 +123,17 @@ object NotificationHelper {
                     append(speed)
                 }
             }
+            val notifId = progressIdFor(taskId)
+            val cancelIntent = Intent(context, DownloadCancelReceiver::class.java).apply {
+                action = DownloadCancelReceiver.ACTION_CANCEL_DOWNLOAD
+                putExtra(DownloadCancelReceiver.EXTRA_TASK_ID, taskId)
+            }
+            val cancelPending = PendingIntent.getBroadcast(
+                context,
+                notifId,
+                cancelIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
             val notification = NotificationCompat.Builder(context, CHANNEL_ID)
                 .setContentTitle("Stowing media")
                 .setContentText(detail)
@@ -129,9 +141,10 @@ object NotificationHelper {
                 .setProgress(100, clamped, clamped <= 0)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
+                .addAction(0, "Cancel", cancelPending)
                 .setPriority(NotificationCompat.PRIORITY_LOW)
                 .build()
-            nm.notify(progressIdFor(taskId), notification)
+            nm.notify(notifId, notification)
         } catch (_: Exception) {}
     }
 

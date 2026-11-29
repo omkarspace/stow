@@ -268,6 +268,13 @@ class DownloadQueueManager(
         ytDlpEngine.cancel(taskId)
     }
 
+    fun pauseAll() {
+        val active = _tasks.value.filter {
+            it.status == QueueTaskStatus.QUEUED || it.status == QueueTaskStatus.DOWNLOADING
+        }
+        active.forEach { cancel(it.id) }
+    }
+
     fun retry(taskId: String) {
         val existing = _tasks.value.find { it.id == taskId } ?: return
         val reset = existing.copy(status = QueueTaskStatus.QUEUED, percent = 0, speed = "", errorMessage = null)

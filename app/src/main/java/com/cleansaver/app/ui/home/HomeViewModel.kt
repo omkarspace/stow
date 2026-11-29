@@ -276,6 +276,10 @@ class HomeViewModel(
         downloadQueueManager.cancel(taskId)
     }
 
+    fun pauseAllQueue() {
+        downloadQueueManager.pauseAll()
+    }
+
     fun retryQueueTask(taskId: String) {
         downloadQueueManager.retry(taskId)
     }

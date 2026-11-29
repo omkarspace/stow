@@ -419,7 +419,9 @@ fun LibraryScreen(
                                                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                             }
                                             context.startActivity(playIntent)
-                                        } catch (_: Exception) {}
+                                        } catch (_: Exception) {
+                                            previewItem = item
+                                        }
                                     } else {
                                         previewItem = item
                                     }

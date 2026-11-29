@@ -57,6 +57,11 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
+        <!-- Notification Cancel action receiver -->
+        <receiver
+            android:name=".service.DownloadCancelReceiver"
+            android:exported="false" />
+
         <!-- Quick Settings Tile for 1-tap Paste & Save -->
         <service
             android:name=".service.QuickSaveTileService"
