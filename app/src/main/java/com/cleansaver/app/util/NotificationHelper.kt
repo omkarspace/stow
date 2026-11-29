@@ -26,11 +26,14 @@ object NotificationHelper {
 
     private val lastProgressTime = ConcurrentHashMap<String, Long>()
     private val lastProgressPct = ConcurrentHashMap<String, Int>()
+    @Volatile
+    private var channelCreated = false
 
     private fun progressIdFor(taskId: String): Int = 2000 + (abs(taskId.hashCode()) % 10000)
     private fun completeIdFor(taskId: String): Int = 12000 + (abs(taskId.hashCode()) % 10000)
 
     fun createNotificationChannel(context: Context) {
+        if (channelCreated) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val name = "Downloads"
             val descriptionText = "Displays progress for active media downloads"
@@ -40,6 +43,7 @@ object NotificationHelper {
             }
             val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
             notificationManager?.createNotificationChannel(channel)
+            channelCreated = true
         }
     }
 

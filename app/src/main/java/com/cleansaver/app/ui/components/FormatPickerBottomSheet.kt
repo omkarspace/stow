@@ -69,7 +69,8 @@ import com.cleansaver.app.ui.theme.StowPineMuted
 private object FormatPickerMemory {
     var lastTab: Int = 0 // 0 = VIDEO, 1 = AUDIO
     var lastEmbedSubs: Boolean = false
-    var lastEmbedThumb: Boolean = true
+    var lastEmbedVideoThumb: Boolean = false
+    var lastEmbedAudioThumb: Boolean = true
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -93,14 +94,19 @@ fun FormatPickerBottomSheet(
         )
     }
     var embedSubtitles by remember { mutableStateOf(FormatPickerMemory.lastEmbedSubs) }
-    var embedThumbnail by remember { mutableStateOf(FormatPickerMemory.lastEmbedThumb) }
+    var embedThumbnail by remember(activeTab) {
+        mutableStateOf(
+            if (activeTab == 0) FormatPickerMemory.lastEmbedVideoThumb else FormatPickerMemory.lastEmbedAudioThumb
+        )
+    }
     var incognito by remember { mutableStateOf(false) }
     var showTrim by remember { mutableStateOf(false) }
     var trimStart by remember { mutableStateOf("") }
     var trimEnd by remember { mutableStateOf("") }
     val hasSliderDuration = mediaInfo.durationSec > 10
-    var trimRange by remember(mediaInfo.id) {
-        mutableStateOf(0f..mediaInfo.durationSec.coerceAtLeast(10).toFloat())
+    val maxDurationF = mediaInfo.durationSec.coerceAtLeast(10).toFloat()
+    var trimRange by remember(mediaInfo.id, maxDurationF) {
+        mutableStateOf(0f..maxDurationF)
     }
 
     ModalBottomSheet(
@@ -395,10 +401,11 @@ fun FormatPickerBottomSheet(
                                     color = StowLavender
                                 )
                             }
+                            val clampedRange = trimRange.start.coerceIn(0f, maxDurationF)..trimRange.endInclusive.coerceIn(0f, maxDurationF)
                             RangeSlider(
-                                value = trimRange,
-                                onValueChange = { trimRange = it },
-                                valueRange = 0f..mediaInfo.durationSec.toFloat(),
+                                value = clampedRange,
+                                onValueChange = { trimRange = it.start.coerceIn(0f, maxDurationF)..it.endInclusive.coerceIn(0f, maxDurationF) },
+                                valueRange = 0f..maxDurationF,
                                 colors = SliderDefaults.colors(
                                     thumbColor = StowLavender,
                                     activeTrackColor = StowLavender,
@@ -466,7 +473,11 @@ fun FormatPickerBottomSheet(
                     val fmt = baseFmt.copy(trimSection = trim)
                     FormatPickerMemory.lastTab = activeTab
                     FormatPickerMemory.lastEmbedSubs = embedSubtitles
-                    FormatPickerMemory.lastEmbedThumb = embedThumbnail
+                    if (activeTab == 0) {
+                        FormatPickerMemory.lastEmbedVideoThumb = embedThumbnail
+                    } else {
+                        FormatPickerMemory.lastEmbedAudioThumb = embedThumbnail
+                    }
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onDownload(fmt, embedSubtitles, embedThumbnail, incognito)
                 },

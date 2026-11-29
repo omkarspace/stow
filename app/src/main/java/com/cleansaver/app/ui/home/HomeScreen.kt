@@ -404,15 +404,29 @@ fun HomeScreen(
             }
         }
 
-        // Shimmer Skeleton while Fetching
+        // Shimmer Skeleton while Fetching (with 1-tap Cancel)
         AnimatedVisibility(
             visible = state.isValidating || state.isExtracting,
             enter = fadeIn() + expandVertically(),
             exit = fadeOut() + shrinkVertically()
         ) {
-            StowExtractionShimmerBlock(
-                stageLabel = state.extractionStatus?.uppercase() ?: "FETCHING FORMATS"
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                StowExtractionShimmerBlock(
+                    stageLabel = state.extractionStatus?.uppercase() ?: "FETCHING FORMATS"
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(onClick = { viewModel.cancelFetch() }) {
+                        Text(
+                            text = "CANCEL FETCH",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f)
+                        )
+                    }
+                }
+            }
         }
 
         // Error Block
@@ -480,10 +494,14 @@ fun HomeScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Spacer(modifier = Modifier.height(2.dp))
-                            val subtitle = listOfNotNull(
-                                task.format.label,
-                                task.speed.takeIf { it.isNotBlank() }
-                            ).joinToString(" · ")
+                            val subtitle = if (task.phase.isNotBlank()) {
+                                "⚙ ${task.phase}"
+                            } else {
+                                listOfNotNull(
+                                    task.format.label,
+                                    task.speed.takeIf { it.isNotBlank() }
+                                ).joinToString(" · ")
+                            }
                             Text(
                                 text = subtitle,
                                 style = MaterialTheme.typography.bodySmall,

@@ -86,6 +86,7 @@ class AppContainer(private val context: Context) {
             "stow.db"
         )
             .addMigrations(MIGRATION_3_4)
+            .fallbackToDestructiveMigrationFrom(1, 2)
             .build()
     }
 

@@ -2,7 +2,25 @@ package com.cleansaver.app.domain.repository
 
 import kotlinx.coroutines.flow.Flow
 
+data class DownloadPrefsSnapshot(
+    val wifiOnly: Boolean,
+    val albumName: String,
+    val namingPattern: String,
+    val sponsorBlock: Boolean,
+    val subtitleLang: String,
+    val includeAutoSubs: Boolean,
+    val useAria2c: Boolean,
+    val incognitoMode: Boolean,
+    val customOutputTreeUri: String,
+    val speedLimitKbps: Int,
+    val customYtDlpArgs: String,
+    val cookiesEnabled: Boolean,
+    val qualityPreference: String,
+    val ytDlpChannel: String
+)
+
 interface UserPrefsRepository {
+    suspend fun getDownloadPrefsSnapshot(): DownloadPrefsSnapshot
     val themeMode: Flow<String>
     val amoledDark: Flow<Boolean>
     val dynamicColor: Flow<Boolean>

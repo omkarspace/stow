@@ -98,6 +98,8 @@ import com.cleansaver.app.ui.theme.StowLavender
 import com.cleansaver.app.ui.theme.StowPineDark
 import com.cleansaver.app.ui.theme.StowPineMuted
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 class MainActivity : FragmentActivity() {
@@ -137,10 +139,15 @@ class MainActivity : FragmentActivity() {
         setContent {
             val settingsState by settingsViewModel.uiState.collectAsState()
             val clipboardSuggestion by clipboardSuggestionFlow.collectAsState()
-            val queueTasks by homeViewModel.queueTasks.collectAsState()
-            val activeQueueCount = queueTasks.count {
-                it.status == QueueTaskStatus.DOWNLOADING || it.status == QueueTaskStatus.QUEUED
-            }
+            val activeQueueCount by remember {
+                homeViewModel.queueTasks
+                    .map { list ->
+                        list.count {
+                            it.status == QueueTaskStatus.DOWNLOADING || it.status == QueueTaskStatus.QUEUED
+                        }
+                    }
+                    .distinctUntilChanged()
+            }.collectAsState(initial = 0)
             val systemDark = isSystemInDarkTheme()
             val darkTheme = when (settingsState.themeMode) {
                 "LIGHT" -> false
@@ -341,13 +348,28 @@ class MainActivity : FragmentActivity() {
         val url = httpUrlRegex.find(raw)?.value ?: return
 
         val settings = settingsViewModel.uiState.value
-        if (forceFromTile || (settings.clipboardAutoDetect && url != lastAutoPastedClip)) {
+        val isKnownMediaLink = isKnownMediaDomain(url)
+        if (forceFromTile || (settings.clipboardAutoDetect && isKnownMediaLink && url != lastAutoPastedClip)) {
             lastAutoPastedClip = url
             clipboardSuggestionFlow.value = null
             homeViewModel.onPaste(url)
         } else if (url != lastAutoPastedClip) {
             clipboardSuggestionFlow.value = url
         }
+    }
+
+    private fun isKnownMediaDomain(url: String): Boolean {
+        val lower = url.lowercase()
+        return lower.contains("youtube.com") || lower.contains("youtu.be") ||
+            lower.contains("instagram.com") || lower.contains("tiktok.com") ||
+            lower.contains("x.com") || lower.contains("twitter.com") ||
+            lower.contains("reddit.com") || lower.contains("redd.it") ||
+            lower.contains("threads.net") || lower.contains("threads.com") ||
+            lower.contains("pinterest.") || lower.contains("pin.it") ||
+            lower.contains("soundcloud.com") || lower.contains("twitch.tv") ||
+            lower.contains("vimeo.com") || lower.contains("facebook.com") ||
+            lower.contains("fb.watch") || lower.contains("dailymotion.com") ||
+            lower.contains("bilibili.com") || lower.contains("bsky.app")
     }
 }
 

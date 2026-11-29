@@ -21,6 +21,7 @@ import com.cleansaver.app.domain.usecase.DownloadMediaUseCase
 import com.cleansaver.app.domain.usecase.ExtractMediaUseCase
 import com.cleansaver.app.domain.usecase.ValidateUrlUseCase
 import com.cleansaver.app.ui.state.HomeUiState
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -44,6 +45,20 @@ class HomeViewModel(
     val queueTasks: StateFlow<List<QueueTask>> = downloadQueueManager.tasks
 
     private val urlRegex = Regex("""https?://\S+""", RegexOption.IGNORE_CASE)
+    private var fetchJob: Job? = null
+
+    fun cancelFetch() {
+        fetchJob?.cancel()
+        fetchJob = null
+        ytDlpEngine.cancelFetch()
+        _uiState.update {
+            it.copy(
+                isValidating = false,
+                isExtracting = false,
+                extractionStatus = null
+            )
+        }
+    }
 
     fun onUrlChanged(newUrl: String) {
         _uiState.update { it.copy(inputUrl = newUrl, error = null, actionBannerMessage = null) }
@@ -64,7 +79,9 @@ class HomeViewModel(
             _uiState.update { it.copy(error = AppError.InvalidUrl) }
             return
         }
-        viewModelScope.launch {
+        fetchJob?.cancel()
+        ytDlpEngine.cancelFetch()
+        fetchJob = viewModelScope.launch {
             _uiState.update {
                 it.copy(
                     isExtracting = true,
@@ -101,7 +118,9 @@ class HomeViewModel(
         val rawInput = _uiState.value.inputUrl.trim()
         if (rawInput.isEmpty()) return
 
-        viewModelScope.launch {
+        fetchJob?.cancel()
+        ytDlpEngine.cancelFetch()
+        fetchJob = viewModelScope.launch {
             _uiState.update {
                 it.copy(
                     isValidating = true,

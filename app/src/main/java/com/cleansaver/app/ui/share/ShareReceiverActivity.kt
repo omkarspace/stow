@@ -5,6 +5,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -76,7 +77,21 @@ class ShareReceiverActivity : ComponentActivity() {
         viewModel.handleSharedContent(sharedText)
 
         setContent {
-            CleanSaverTheme(darkTheme = false) {
+            val prefs = (application as CleanSaverApplication).container.userPrefsRepository
+            val themeMode by prefs.themeMode.collectAsState(initial = "SYSTEM")
+            val amoledDark by prefs.amoledDark.collectAsState(initial = false)
+            val dynamicColor by prefs.dynamicColor.collectAsState(initial = false)
+            val systemDark = isSystemInDarkTheme()
+            val darkTheme = when (themeMode) {
+                "LIGHT" -> false
+                "DARK" -> true
+                else -> systemDark
+            }
+            CleanSaverTheme(
+                darkTheme = darkTheme,
+                amoledDark = amoledDark,
+                dynamicColor = dynamicColor
+            ) {
                 ShareReceiverSheet(
                     viewModel = viewModel,
                     onDismiss = { finish() }
@@ -130,7 +145,7 @@ fun ShareReceiverSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = StowPineDark
+        containerColor = MaterialTheme.colorScheme.surface
     ) {
         Column(
             modifier = Modifier

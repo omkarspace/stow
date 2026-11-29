@@ -73,8 +73,28 @@ fun CleanSaverTheme(
     val context = LocalContext.current
     val colorScheme = when {
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val base = if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-            if (darkTheme && amoledDark) base.copy(background = Color.Black, surface = Color(0xFF0A0A0A)) else base
+            val darkDyn = dynamicDarkColorScheme(context)
+            if (darkTheme) {
+                val base = darkDyn.copy(
+                    secondary = darkDyn.primary,
+                    onSecondary = darkDyn.onPrimary
+                )
+                if (amoledDark) base.copy(background = Color.Black, surface = Color(0xFF0A0A0A)) else base
+            } else {
+                // Keep Stow's dark modular blocks high-contrast on a Material You light canvas
+                val lightDyn = dynamicLightColorScheme(context)
+                LightColorScheme.copy(
+                    background = lightDyn.background,
+                    onBackground = lightDyn.onBackground,
+                    surface = darkDyn.surfaceContainerHigh,
+                    onSurface = darkDyn.onSurface,
+                    surfaceVariant = darkDyn.surfaceVariant,
+                    onSurfaceVariant = darkDyn.onSurfaceVariant,
+                    secondary = darkDyn.primary,
+                    onSecondary = darkDyn.onPrimary,
+                    outline = darkDyn.outlineVariant
+                )
+            }
         }
         darkTheme && amoledDark -> AmoledDarkColorScheme
         darkTheme -> DarkColorScheme

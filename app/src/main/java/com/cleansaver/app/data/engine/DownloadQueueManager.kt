@@ -19,8 +19,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.util.UUID
@@ -40,11 +40,12 @@ data class QueueTask(
     val mediaInfo: StowMediaInfo,
     val format: StowFormatOption,
     val embedSubtitles: Boolean = false,
-    val embedThumbnail: Boolean = true,
+    val embedThumbnail: Boolean = false,
     val incognito: Boolean = false,
     val status: QueueTaskStatus = QueueTaskStatus.QUEUED,
     val percent: Int = 0,
     val speed: String = "",
+    val phase: String = "",
     val etaSec: Long = -1L,
     val savedUri: String? = null,
     val savedFileName: String? = null,
@@ -60,9 +61,10 @@ class DownloadQueueManager(
     private val json: Json,
     private val applicationScope: CoroutineScope
 ) {
+    private val dispatchMutex = Mutex()
+    private val runningTaskIds = mutableSetOf<String>()
     @Volatile
-    private var semaphore = Semaphore(permits = 2)
-    private var currentPermits = 2
+    private var maxConcurrency = 2
     private val lastUiUpdateMs = ConcurrentHashMap<String, Long>()
 
     private val _tasks = MutableStateFlow<List<QueueTask>>(emptyList())
@@ -77,11 +79,8 @@ class DownloadQueueManager(
     private fun observeConcurrencySetting() {
         applicationScope.launch(Dispatchers.IO) {
             userPrefsRepository.concurrentDownloads.collect { count ->
-                val clamped = count.coerceIn(1, 4)
-                if (clamped != currentPermits) {
-                    currentPermits = clamped
-                    semaphore = Semaphore(permits = clamped)
-                }
+                maxConcurrency = count.coerceIn(1, 4)
+                dispatchQueuedTasks()
             }
         }
     }
@@ -95,7 +94,7 @@ class DownloadQueueManager(
             cm.registerNetworkCallback(request, object : ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: Network) {
                     val waiting = _tasks.value.filter { it.status == QueueTaskStatus.WAITING_WIFI }
-                    waiting.forEach { retry(it.id) }
+                    waiting.forEach { retry(it.id, allowForegroundStart = false) }
                 }
             })
         } catch (_: Exception) {}
@@ -104,11 +103,7 @@ class DownloadQueueManager(
     private fun restorePersistedQueue() {
         applicationScope.launch(Dispatchers.IO) {
             try {
-                val permits = userPrefsRepository.concurrentDownloads.first().coerceIn(1, 4)
-                if (permits != currentPermits) {
-                    currentPermits = permits
-                    semaphore = Semaphore(permits = permits)
-                }
+                maxConcurrency = userPrefsRepository.concurrentDownloads.first().coerceIn(1, 4)
                 val rows = queueTaskDao.getAll()
                 val restored = rows.mapNotNull { row ->
                     try {
@@ -116,7 +111,6 @@ class DownloadQueueManager(
                         val fmt = json.decodeFromString<StowFormatOption>(row.formatJson)
                         val parsedStatus = runCatching { QueueTaskStatus.valueOf(row.status) }
                             .getOrDefault(QueueTaskStatus.FAILED)
-                        // Tasks that were active before process death/reboot are marked FAILED so user can 1-tap Retry
                         val safeStatus = if (parsedStatus == QueueTaskStatus.QUEUED || parsedStatus == QueueTaskStatus.DOWNLOADING) {
                             QueueTaskStatus.FAILED
                         } else {
@@ -182,7 +176,7 @@ class DownloadQueueManager(
         mediaInfo: StowMediaInfo,
         format: StowFormatOption,
         embedSubtitles: Boolean = false,
-        embedThumbnail: Boolean = true,
+        embedThumbnail: Boolean = format.isAudio,
         incognito: Boolean = false
     ): QueueTask {
         val task = QueueTask(
@@ -195,19 +189,38 @@ class DownloadQueueManager(
         _tasks.update { listOf(task) + it }
         persistTask(task)
         StowDownloadService.start(context)
-        startTask(task)
+        dispatchQueuedTasks()
         return task
     }
 
-    private fun startTask(task: QueueTask) {
+    private fun dispatchQueuedTasks() {
         applicationScope.launch(Dispatchers.IO) {
-            val activeSem = semaphore
-            activeSem.withPermit {
-                val current = _tasks.value.find { it.id == task.id } ?: return@withPermit
-                if (current.status == QueueTaskStatus.CANCELLED) return@withPermit
+            val toLaunch = mutableListOf<QueueTask>()
+            dispatchMutex.withLock {
+                val availableSlots = (maxConcurrency - runningTaskIds.size).coerceAtLeast(0)
+                if (availableSlots == 0) return@withLock
+                // Pick oldest QUEUED tasks first (FIFO) so playlists download in order
+                val queued = _tasks.value
+                    .filter { it.status == QueueTaskStatus.QUEUED && it.id !in runningTaskIds }
+                    .sortedBy { it.createdAtMs }
+                    .take(availableSlots)
+                queued.forEach { task ->
+                    runningTaskIds.add(task.id)
+                    toLaunch.add(task)
+                }
+            }
+            toLaunch.forEach { launchDownloadWorker(it) }
+        }
+    }
+
+    private fun launchDownloadWorker(task: QueueTask) {
+        applicationScope.launch(Dispatchers.IO) {
+            try {
+                val current = _tasks.value.find { it.id == task.id }
+                if (current == null || current.status == QueueTaskStatus.CANCELLED) return@launch
 
                 updateTask(task.id, persist = true) {
-                    it.copy(status = QueueTaskStatus.DOWNLOADING, errorMessage = null)
+                    it.copy(status = QueueTaskStatus.DOWNLOADING, phase = "", errorMessage = null)
                 }
 
                 val result = ytDlpEngine.download(
@@ -217,21 +230,21 @@ class DownloadQueueManager(
                     embedSubtitles = task.embedSubtitles,
                     embedThumbnail = task.embedThumbnail,
                     incognito = task.incognito
-                ) { pct, speed, eta ->
+                ) { pct, speed, eta, phase ->
                     val now = System.currentTimeMillis()
                     val prev = lastUiUpdateMs[task.id] ?: 0L
-                    if (pct >= 100 || now - prev >= 250L) {
+                    if (pct >= 100 || phase.isNotBlank() || now - prev >= 250L) {
                         lastUiUpdateMs[task.id] = now
                         updateTask(task.id, persist = false) {
                             if (it.status == QueueTaskStatus.CANCELLED) it
-                            else it.copy(percent = pct, speed = speed, etaSec = eta)
+                            else it.copy(percent = pct, speed = speed, etaSec = eta, phase = phase)
                         }
                     }
                 }
 
                 lastUiUpdateMs.remove(task.id)
                 val latest = _tasks.value.find { it.id == task.id }
-                if (latest?.status == QueueTaskStatus.CANCELLED) return@withPermit
+                if (latest?.status == QueueTaskStatus.CANCELLED) return@launch
 
                 if (result.isSuccess) {
                     val entity = result.getOrThrow()
@@ -240,6 +253,7 @@ class DownloadQueueManager(
                             status = QueueTaskStatus.COMPLETED,
                             percent = 100,
                             speed = "",
+                            phase = "",
                             etaSec = 0,
                             savedUri = entity.mediaStoreUri,
                             savedFileName = entity.fileName
@@ -252,6 +266,7 @@ class DownloadQueueManager(
                             it.copy(
                                 status = QueueTaskStatus.WAITING_WIFI,
                                 speed = "",
+                                phase = "",
                                 errorMessage = "Waiting for Wi-Fi (Wi-Fi Only mode is ON)"
                             )
                         }
@@ -267,17 +282,24 @@ class DownloadQueueManager(
                             it.copy(
                                 status = QueueTaskStatus.FAILED,
                                 speed = "",
+                                phase = "",
                                 errorMessage = errText
                             )
                         }
                     }
                 }
+            } finally {
+                lastUiUpdateMs.remove(task.id)
+                dispatchMutex.withLock {
+                    runningTaskIds.remove(task.id)
+                }
+                dispatchQueuedTasks()
             }
         }
     }
 
     fun cancel(taskId: String) {
-        updateTask(taskId, persist = true) { it.copy(status = QueueTaskStatus.CANCELLED, speed = "") }
+        updateTask(taskId, persist = true) { it.copy(status = QueueTaskStatus.CANCELLED, speed = "", phase = "") }
         ytDlpEngine.cancel(taskId)
     }
 
@@ -288,12 +310,22 @@ class DownloadQueueManager(
         active.forEach { cancel(it.id) }
     }
 
-    fun retry(taskId: String) {
+    fun retry(taskId: String, allowForegroundStart: Boolean = true) {
         val existing = _tasks.value.find { it.id == taskId } ?: return
-        val reset = existing.copy(status = QueueTaskStatus.QUEUED, percent = 0, speed = "", errorMessage = null)
+        // Prevent duplicate concurrent launches for the same taskId
+        if (existing.status == QueueTaskStatus.QUEUED || existing.status == QueueTaskStatus.DOWNLOADING) return
+        val reset = existing.copy(
+            status = QueueTaskStatus.QUEUED,
+            percent = 0,
+            speed = "",
+            phase = "",
+            errorMessage = null
+        )
         updateTask(taskId, persist = true) { reset }
-        StowDownloadService.start(context)
-        startTask(reset)
+        if (allowForegroundStart) {
+            StowDownloadService.start(context)
+        }
+        dispatchQueuedTasks()
     }
 
     fun retryAllFailed() {
@@ -302,7 +334,7 @@ class DownloadQueueManager(
                 it.status == QueueTaskStatus.CANCELLED ||
                 it.status == QueueTaskStatus.WAITING_WIFI
         }
-        toRetry.forEach { retry(it.id) }
+        toRetry.forEach { retry(it.id, allowForegroundStart = true) }
     }
 
     fun remove(taskId: String) {

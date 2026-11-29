@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AudioFile
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.OpenInNew
@@ -242,7 +243,24 @@ fun QueueScreen(
                         )
                         SwipeToDismissBox(
                             state = dismissState,
-                            backgroundContent = {},
+                            enableDismissFromStartToEnd = false,
+                            enableDismissFromEndToStart = true,
+                            backgroundContent = {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .clip(RoundedCornerShape(24.dp))
+                                        .background(ErrorRedDark.copy(alpha = 0.22f))
+                                        .padding(horizontal = 22.dp),
+                                    contentAlignment = Alignment.CenterEnd
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Delete,
+                                        contentDescription = "Remove",
+                                        tint = ErrorRedDark
+                                    )
+                                }
+                            },
                             modifier = Modifier.animateItem(),
                             content = { cardContent() }
                         )
@@ -355,9 +373,9 @@ private fun QueueTaskCard(
             }
 
             QueueTaskStatus.DOWNLOADING -> {
-                val isMerging = task.percent >= 99
-                val stats = if (isMerging) {
-                    "⚙ Merging audio & metadata (FFmpeg)..."
+                val hasPhase = task.phase.isNotBlank()
+                val stats = if (hasPhase) {
+                    "⚙ ${task.phase}"
                 } else {
                     buildList {
                         if (task.speed.isNotBlank()) add(task.speed)
@@ -368,7 +386,7 @@ private fun QueueTaskCard(
                     Text(
                         text = stats,
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (isMerging) StowLavender else StowInkMutedOnDark
+                        color = if (hasPhase) StowLavender else StowInkMutedOnDark
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                 }

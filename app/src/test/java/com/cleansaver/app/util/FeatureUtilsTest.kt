@@ -81,9 +81,9 @@ class FeatureUtilsTest {
     }
 
     @Test
-    fun `playlist url detection handles youtube playlists and soundcloud sets`() {
+    fun `playlist url detection handles explicit playlists and ignores watch mixes`() {
         assertTrue(YtDlpEngine.isPlaylistUrl("https://www.youtube.com/playlist?list=PL12345"))
-        assertTrue(YtDlpEngine.isPlaylistUrl("https://www.youtube.com/watch?v=abc&list=PL12345"))
+        assertFalse(YtDlpEngine.isPlaylistUrl("https://www.youtube.com/watch?v=abc&list=RD12345"))
         assertTrue(YtDlpEngine.isPlaylistUrl("https://soundcloud.com/artist/sets/album"))
         assertFalse(YtDlpEngine.isPlaylistUrl("https://www.youtube.com/watch?v=dQw4w9WgXcQ"))
     }

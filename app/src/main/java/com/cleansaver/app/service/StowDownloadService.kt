@@ -16,6 +16,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
@@ -56,20 +58,24 @@ class StowDownloadService : Service() {
             }
             val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
             serviceScope.launch {
-                app.container.downloadQueueManager.tasks.collect { tasks ->
-                    val activeCount = tasks.count {
-                        it.status == QueueTaskStatus.QUEUED || it.status == QueueTaskStatus.DOWNLOADING
+                app.container.downloadQueueManager.tasks
+                    .map { tasks ->
+                        tasks.count {
+                            it.status == QueueTaskStatus.QUEUED || it.status == QueueTaskStatus.DOWNLOADING
+                        }
                     }
-                    if (activeCount == 0) {
-                        stopForeground(STOP_FOREGROUND_REMOVE)
-                        stopSelf()
-                    } else {
-                        nm?.notify(
-                            NotificationHelper.SERVICE_NOTIFICATION_ID,
-                            NotificationHelper.buildServiceNotification(this@StowDownloadService, activeCount)
-                        )
+                    .distinctUntilChanged()
+                    .collect { activeCount ->
+                        if (activeCount == 0) {
+                            stopForeground(STOP_FOREGROUND_REMOVE)
+                            stopSelf()
+                        } else {
+                            nm?.notify(
+                                NotificationHelper.SERVICE_NOTIFICATION_ID,
+                                NotificationHelper.buildServiceNotification(this@StowDownloadService, activeCount)
+                            )
+                        }
                     }
-                }
             }
         }
         return START_NOT_STICKY

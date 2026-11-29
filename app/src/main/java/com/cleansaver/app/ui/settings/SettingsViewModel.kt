@@ -41,7 +41,11 @@ class SettingsViewModel(
     private val _hasCookies = MutableStateFlow(ytDlpEngine.hasCookies())
     private val _logs = MutableStateFlow<List<String>>(emptyList())
 
-    init {
+    private var versionLoaded = false
+
+    fun loadEngineVersionIfNeeded() {
+        if (versionLoaded) return
+        versionLoaded = true
         viewModelScope.launch {
             _ytDlpVersion.value = ytDlpEngine.getEngineVersion()
         }

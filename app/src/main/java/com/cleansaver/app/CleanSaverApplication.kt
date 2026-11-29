@@ -13,8 +13,6 @@ import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -24,7 +22,9 @@ class CleanSaverApplication : Application(), Configuration.Provider, ImageLoader
         private set
 
     companion object {
-        val engineReady = CompletableDeferred<Boolean>()
+        // Separated readiness gates: info fetching only needs YoutubeDL (no waiting on FFmpeg unpack!)
+        val ytDlpReady = CompletableDeferred<Boolean>()
+        val ffmpegReady = CompletableDeferred<Boolean>()
         val isAria2cReady = AtomicBoolean(false)
     }
 
@@ -32,42 +32,38 @@ class CleanSaverApplication : Application(), Configuration.Provider, ImageLoader
         super.onCreate()
         container = AppContainer(this)
 
-        // Initialize universal client-side yt-dlp + FFmpeg + Aria2c engine in parallel.
-        // Catch Throwable (including UnsatisfiedLinkError / NoClassDefFoundError) so init can never crash launch.
+        // Initialize sequentially in dependency order to prevent shared directory race/contention:
+        // 1. YoutubeDL first -> immediately unblocks info fetching
+        // 2. FFmpeg second -> unblocks merging/audio conversion
+        // 3. Aria2c last -> optional accelerator
         container.applicationScope.launch(Dispatchers.IO) {
-            val ytJob = async {
-                try {
-                    YoutubeDL.getInstance().init(this@CleanSaverApplication)
-                    ExtractionLogger.log("YT-DLP", "YoutubeDL initialized")
-                    true
-                } catch (t: Throwable) {
-                    ExtractionLogger.log("YT-DLP", "YoutubeDL init error: ${t.javaClass.simpleName}: ${t.message}")
-                    false
-                }
+            val ytOk = try {
+                YoutubeDL.getInstance().init(this@CleanSaverApplication)
+                ExtractionLogger.log("YT-DLP", "YoutubeDL initialized")
+                true
+            } catch (t: Throwable) {
+                ExtractionLogger.log("YT-DLP", "YoutubeDL init error: ${t.javaClass.simpleName}: ${t.message}")
+                false
             }
-            val ffmpegJob = async {
-                try {
-                    FFmpeg.getInstance().init(this@CleanSaverApplication)
-                    ExtractionLogger.log("YT-DLP", "FFmpeg initialized")
-                    true
-                } catch (t: Throwable) {
-                    ExtractionLogger.log("YT-DLP", "FFmpeg init error: ${t.javaClass.simpleName}: ${t.message}")
-                    false
-                }
-            }
-            val ariaJob = async {
-                try {
-                    Aria2c.getInstance().init(this@CleanSaverApplication)
-                    isAria2cReady.set(true)
-                    ExtractionLogger.log("YT-DLP", "Aria2c initialized")
-                } catch (t: Throwable) {
-                    ExtractionLogger.log("YT-DLP", "Aria2c init error: ${t.javaClass.simpleName}: ${t.message}")
-                }
-            }
+            ytDlpReady.complete(ytOk)
 
-            val results = awaitAll(ytJob, ffmpegJob)
-            engineReady.complete(results[0])
-            ariaJob.await()
+            val ffOk = try {
+                FFmpeg.getInstance().init(this@CleanSaverApplication)
+                ExtractionLogger.log("YT-DLP", "FFmpeg initialized")
+                true
+            } catch (t: Throwable) {
+                ExtractionLogger.log("YT-DLP", "FFmpeg init error: ${t.javaClass.simpleName}: ${t.message}")
+                false
+            }
+            ffmpegReady.complete(ffOk)
+
+            try {
+                Aria2c.getInstance().init(this@CleanSaverApplication)
+                isAria2cReady.set(true)
+                ExtractionLogger.log("YT-DLP", "Aria2c initialized")
+            } catch (t: Throwable) {
+                ExtractionLogger.log("YT-DLP", "Aria2c init error: ${t.javaClass.simpleName}: ${t.message}")
+            }
         }
     }
 

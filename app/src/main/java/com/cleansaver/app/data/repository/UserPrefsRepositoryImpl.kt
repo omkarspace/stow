@@ -6,8 +6,10 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.cleansaver.app.domain.repository.DownloadPrefsSnapshot
 import com.cleansaver.app.domain.repository.UserPrefsRepository
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 class UserPrefsRepositoryImpl(
@@ -58,11 +60,31 @@ class UserPrefsRepositoryImpl(
     override val subtitleLang: Flow<String> = dataStore.data.map { it[KEY_SUBTITLE_LANG] ?: "en" }
     override val includeAutoSubtitles: Flow<Boolean> = dataStore.data.map { it[KEY_INCLUDE_AUTO_SUBS] ?: true }
     override val concurrentDownloads: Flow<Int> = dataStore.data.map { (it[KEY_CONCURRENT_DOWNLOADS] ?: 2).coerceIn(1, 4) }
-    override val useAria2c: Flow<Boolean> = dataStore.data.map { it[KEY_USE_ARIA2C] ?: true }
+    override val useAria2c: Flow<Boolean> = dataStore.data.map { it[KEY_USE_ARIA2C] ?: false }
     override val cookiesEnabled: Flow<Boolean> = dataStore.data.map { it[KEY_COOKIES_ENABLED] ?: false }
     override val customOutputTreeUri: Flow<String> = dataStore.data.map { it[KEY_CUSTOM_OUTPUT_URI] ?: "" }
     override val speedLimitKbps: Flow<Int> = dataStore.data.map { (it[KEY_SPEED_LIMIT_KBPS] ?: 0).coerceAtLeast(0) }
     override val customYtDlpArgs: Flow<String> = dataStore.data.map { it[KEY_CUSTOM_YTDLP_ARGS] ?: "" }
+
+    override suspend fun getDownloadPrefsSnapshot(): DownloadPrefsSnapshot {
+        val prefs = dataStore.data.first()
+        return DownloadPrefsSnapshot(
+            wifiOnly = prefs[KEY_WIFI_ONLY] ?: false,
+            albumName = (prefs[KEY_CUSTOM_ALBUM] ?: "Stow").ifBlank { "Stow" },
+            namingPattern = prefs[KEY_FILE_NAMING] ?: "DEFAULT",
+            sponsorBlock = prefs[KEY_SPONSORBLOCK] ?: false,
+            subtitleLang = (prefs[KEY_SUBTITLE_LANG] ?: "en").ifBlank { "en" },
+            includeAutoSubs = prefs[KEY_INCLUDE_AUTO_SUBS] ?: true,
+            useAria2c = prefs[KEY_USE_ARIA2C] ?: false,
+            incognitoMode = prefs[KEY_INCOGNITO_MODE] ?: false,
+            customOutputTreeUri = prefs[KEY_CUSTOM_OUTPUT_URI] ?: "",
+            speedLimitKbps = (prefs[KEY_SPEED_LIMIT_KBPS] ?: 0).coerceAtLeast(0),
+            customYtDlpArgs = prefs[KEY_CUSTOM_YTDLP_ARGS] ?: "",
+            cookiesEnabled = prefs[KEY_COOKIES_ENABLED] ?: false,
+            qualityPreference = prefs[KEY_QUALITY_PREF] ?: "BEST",
+            ytDlpChannel = prefs[KEY_YTDLP_CHANNEL] ?: "STABLE"
+        )
+    }
 
     override suspend fun setThemeMode(mode: String) {
         dataStore.edit { it[KEY_THEME_MODE] = mode }
