@@ -1,6 +1,7 @@
 package com.cleansaver.app.ui.state
 
 import com.cleansaver.app.data.engine.StowMediaInfo
+import com.cleansaver.app.data.engine.StowPlaylistInfo
 import com.cleansaver.app.data.local.DownloadedMediaEntity
 import com.cleansaver.app.domain.model.AppError
 import com.cleansaver.app.domain.model.DownloadProgress
@@ -14,6 +15,7 @@ data class HomeUiState(
     val extractionStatus: String? = null,
     val isDownloading: Boolean = false,
     val pendingMediaInfo: StowMediaInfo? = null,
+    val pendingPlaylistInfo: StowPlaylistInfo? = null,
     val extractedCandidates: List<MediaCandidate> = emptyList(),
     val selectedIndices: Set<Int> = emptySet(),
     val downloadProgressMap: Map<Int, DownloadProgress> = emptyMap(),
@@ -75,6 +77,9 @@ data class SettingsUiState(
     val useAria2c: Boolean = true,
     val cookiesEnabled: Boolean = false,
     val hasCookies: Boolean = false,
+    val customOutputTreeUri: String = "",
+    val speedLimitKbps: Int = 0,
+    val customYtDlpArgs: String = "",
     val isLoaded: Boolean = false,
     val isRefreshingConfig: Boolean = false,
     val configRefreshMessage: String? = null,

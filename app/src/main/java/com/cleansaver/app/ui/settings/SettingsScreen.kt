@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -79,7 +81,26 @@ fun SettingsScreen(
     val scope = rememberCoroutineScope()
     var showClearConfirm by remember { mutableStateOf(false) }
     var showDiagnostics by remember { mutableStateOf(false) }
+    var showNetworkTransparency by remember { mutableStateOf(false) }
     var albumDraft by remember(state.customAlbumName) { mutableStateOf(state.customAlbumName) }
+    var customArgsDraft by remember(state.customYtDlpArgs) { mutableStateOf(state.customYtDlpArgs) }
+
+    val folderPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri != null) {
+            try {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                )
+                viewModel.setCustomOutputTreeUri(uri.toString())
+                scope.launch { snackbarHostState.showSnackbar("Custom output folder saved") }
+            } catch (_: Exception) {
+                scope.launch { snackbarHostState.showSnackbar("Could not persist folder access") }
+            }
+        }
+    }
 
     val chipColors = FilterChipDefaults.filterChipColors(
         selectedContainerColor = StowLavender,
@@ -243,6 +264,89 @@ fun SettingsScreen(
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 14.dp), color = StowPineMuted)
 
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Custom folder (SAF / SD card)", style = MaterialTheme.typography.titleMedium, color = StowInkOnDark)
+                    Text(
+                        text = if (state.customOutputTreeUri.isNotBlank()) "Custom folder active (falls back to Gallery if unmounted)" else "Default: Device Gallery (Movies/Music/Pictures)",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = StowInkMutedOnDark
+                    )
+                }
+                Row {
+                    if (state.customOutputTreeUri.isNotBlank()) {
+                        TextButton(onClick = { viewModel.setCustomOutputTreeUri("") }) {
+                            Text("RESET", color = ErrorRedDark, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                    TextButton(onClick = { folderPickerLauncher.launch(null) }) {
+                        Text("PICK", color = StowLavender, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
+
+            HorizontalDivider(modifier = Modifier.padding(vertical = 14.dp), color = StowPineMuted)
+
+            Text("Download speed limit", style = MaterialTheme.typography.bodySmall, color = StowInkMutedOnDark)
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(0 to "MAX", 500 to "500K", 1024 to "1M", 5120 to "5M").forEach { (kbps, label) ->
+                    FilterChip(
+                        selected = state.speedLimitKbps == kbps,
+                        onClick = { viewModel.setSpeedLimitKbps(kbps) },
+                        label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+                        shape = RoundedCornerShape(10.dp),
+                        colors = chipColors,
+                        border = FilterChipDefaults.filterChipBorder(enabled = true, selected = state.speedLimitKbps == kbps, borderColor = StowPineMuted)
+                    )
+                }
+            }
+
+            HorizontalDivider(modifier = Modifier.padding(vertical = 14.dp), color = StowPineMuted)
+
+            Text("Custom yt-dlp flags (advanced)", style = MaterialTheme.typography.bodySmall, color = StowInkMutedOnDark)
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = customArgsDraft,
+                    onValueChange = { customArgsDraft = it },
+                    placeholder = { Text("e.g. --geo-bypass --proxy socks5://...", style = MaterialTheme.typography.bodySmall, color = StowInkMutedOnDark) },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = StowInkOnDark,
+                        unfocusedTextColor = StowInkOnDark,
+                        focusedBorderColor = StowLavender,
+                        unfocusedBorderColor = StowPineMuted,
+                        focusedContainerColor = StowPineElevated,
+                        unfocusedContainerColor = StowPineElevated
+                    )
+                )
+                Button(
+                    onClick = {
+                        viewModel.setCustomYtDlpArgs(customArgsDraft)
+                        scope.launch { snackbarHostState.showSnackbar("Saved custom yt-dlp flags") }
+                    },
+                    enabled = customArgsDraft.trim() != state.customYtDlpArgs,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = StowLavender, contentColor = StowPineDark),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
+                ) {
+                    Text("SAVE", style = MaterialTheme.typography.labelSmall)
+                }
+            }
+
+            HorizontalDivider(modifier = Modifier.padding(vertical = 14.dp), color = StowPineMuted)
+
             Text("Concurrent downloads", style = MaterialTheme.typography.bodySmall, color = StowInkMutedOnDark)
             Spacer(modifier = Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -365,11 +469,21 @@ fun SettingsScreen(
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 14.dp), color = StowPineMuted)
 
-            Text(
-                text = "Stow runs 100% on-device using yt-dlp + FFmpeg with zero ads, zero logins, and zero trackers.",
-                style = MaterialTheme.typography.bodySmall,
-                color = StowInkMutedOnDark
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "100% on-device · zero ads · zero trackers.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = StowInkMutedOnDark,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(onClick = { showNetworkTransparency = true }) {
+                    Text("NETWORK AUDIT", color = StowLavender, style = MaterialTheme.typography.labelSmall)
+                }
+            }
         }
 
         // Block 4: Engine, Updates & Data
@@ -645,6 +759,44 @@ fun SettingsScreen(
                     TextButton(onClick = { viewModel.clearDiagnosticLogs() }) {
                         Text("CLEAR", color = StowInkMutedOnDark, style = MaterialTheme.typography.labelSmall)
                     }
+                }
+            },
+            shape = RoundedCornerShape(22.dp)
+        )
+    }
+
+    if (showNetworkTransparency) {
+        AlertDialog(
+            onDismissRequest = { showNetworkTransparency = false },
+            containerColor = StowPineDark,
+            title = { Text("Network transparency", style = MaterialTheme.typography.titleLarge, color = StowInkOnDark) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Stow makes ZERO network calls on startup and includes ZERO analytics, ads, Firebase, or Play Services.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = StowInkOnDark
+                    )
+                    Text(
+                        text = "• Media downloads: Direct from your device to the exact URL you paste or share (your own IP, no proxy server).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = StowInkMutedOnDark
+                    )
+                    Text(
+                        text = "• Update yt-dlp (manual button only): Downloads official yt-dlp binary from GitHub.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = StowInkMutedOnDark
+                    )
+                    Text(
+                        text = "• Check App Update / Sync Rules (manual buttons only): Queries github.com/omkarspace/stow.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = StowInkMutedOnDark
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showNetworkTransparency = false }) {
+                    Text("GOT IT", color = StowLavender, style = MaterialTheme.typography.labelSmall)
                 }
             },
             shape = RoundedCornerShape(22.dp)

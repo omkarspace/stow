@@ -34,6 +34,9 @@ class UserPrefsRepositoryImpl(
         val KEY_CONCURRENT_DOWNLOADS = intPreferencesKey("concurrent_downloads")
         val KEY_USE_ARIA2C = booleanPreferencesKey("use_aria2c")
         val KEY_COOKIES_ENABLED = booleanPreferencesKey("cookies_enabled")
+        val KEY_CUSTOM_OUTPUT_URI = stringPreferencesKey("custom_output_tree_uri")
+        val KEY_SPEED_LIMIT_KBPS = intPreferencesKey("speed_limit_kbps")
+        val KEY_CUSTOM_YTDLP_ARGS = stringPreferencesKey("custom_ytdlp_args")
 
         private val ILLEGAL_FS_CHARS = Regex("""[\\/:*?"<>|\r\n]""")
     }
@@ -57,6 +60,9 @@ class UserPrefsRepositoryImpl(
     override val concurrentDownloads: Flow<Int> = dataStore.data.map { (it[KEY_CONCURRENT_DOWNLOADS] ?: 2).coerceIn(1, 4) }
     override val useAria2c: Flow<Boolean> = dataStore.data.map { it[KEY_USE_ARIA2C] ?: true }
     override val cookiesEnabled: Flow<Boolean> = dataStore.data.map { it[KEY_COOKIES_ENABLED] ?: false }
+    override val customOutputTreeUri: Flow<String> = dataStore.data.map { it[KEY_CUSTOM_OUTPUT_URI] ?: "" }
+    override val speedLimitKbps: Flow<Int> = dataStore.data.map { (it[KEY_SPEED_LIMIT_KBPS] ?: 0).coerceAtLeast(0) }
+    override val customYtDlpArgs: Flow<String> = dataStore.data.map { it[KEY_CUSTOM_YTDLP_ARGS] ?: "" }
 
     override suspend fun setThemeMode(mode: String) {
         dataStore.edit { it[KEY_THEME_MODE] = mode }
@@ -133,5 +139,17 @@ class UserPrefsRepositoryImpl(
 
     override suspend fun setCookiesEnabled(enabled: Boolean) {
         dataStore.edit { it[KEY_COOKIES_ENABLED] = enabled }
+    }
+
+    override suspend fun setCustomOutputTreeUri(uri: String) {
+        dataStore.edit { it[KEY_CUSTOM_OUTPUT_URI] = uri.trim() }
+    }
+
+    override suspend fun setSpeedLimitKbps(kbps: Int) {
+        dataStore.edit { it[KEY_SPEED_LIMIT_KBPS] = kbps.coerceAtLeast(0) }
+    }
+
+    override suspend fun setCustomYtDlpArgs(args: String) {
+        dataStore.edit { it[KEY_CUSTOM_YTDLP_ARGS] = args.trim().take(500) }
     }
 }

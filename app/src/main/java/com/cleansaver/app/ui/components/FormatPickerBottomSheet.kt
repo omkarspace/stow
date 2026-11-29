@@ -32,6 +32,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -52,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.cleansaver.app.data.engine.StowFormatOption
 import com.cleansaver.app.data.engine.StowMediaInfo
+import com.cleansaver.app.data.engine.YtDlpEngine
 import com.cleansaver.app.ui.theme.StowInkMutedOnDark
 import com.cleansaver.app.ui.theme.StowInkOnDark
 import com.cleansaver.app.ui.theme.StowLavender
@@ -76,6 +79,9 @@ fun FormatPickerBottomSheet(
     var embedSubtitles by remember { mutableStateOf(false) }
     var embedThumbnail by remember { mutableStateOf(true) }
     var incognito by remember { mutableStateOf(false) }
+    var showTrim by remember { mutableStateOf(false) }
+    var trimStart by remember { mutableStateOf("") }
+    var trimEnd by remember { mutableStateOf("") }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -128,7 +134,26 @@ fun FormatPickerBottomSheet(
                 }
                 Spacer(modifier = Modifier.width(14.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    StowLavenderBadge(text = mediaInfo.platform.ifBlank { "MEDIA" })
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        StowLavenderBadge(text = mediaInfo.platform.ifBlank { "MEDIA" })
+                        if (mediaInfo.alreadyInLibrary) {
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = StowPineElevated,
+                                border = BorderStroke(1.dp, StowLavender)
+                            ) {
+                                Text(
+                                    text = "IN LIBRARY",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = StowLavender,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                    }
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         text = mediaInfo.title,
@@ -300,13 +325,64 @@ fun FormatPickerBottomSheet(
                         incognito = !incognito
                     }
                 )
+                TogglePill(
+                    label = "Trim",
+                    checked = showTrim,
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        showTrim = !showTrim
+                    }
+                )
+            }
+
+            if (showTrim) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = trimStart,
+                        onValueChange = { trimStart = it },
+                        placeholder = { Text("Start (0:00)", style = MaterialTheme.typography.bodySmall, color = StowInkMutedOnDark) },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = StowInkOnDark,
+                            unfocusedTextColor = StowInkOnDark,
+                            focusedBorderColor = StowLavender,
+                            unfocusedBorderColor = StowPineMuted,
+                            focusedContainerColor = StowPineElevated,
+                            unfocusedContainerColor = StowPineElevated
+                        )
+                    )
+                    OutlinedTextField(
+                        value = trimEnd,
+                        onValueChange = { trimEnd = it },
+                        placeholder = { Text("End (1:30)", style = MaterialTheme.typography.bodySmall, color = StowInkMutedOnDark) },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = StowInkOnDark,
+                            unfocusedTextColor = StowInkOnDark,
+                            focusedBorderColor = StowLavender,
+                            unfocusedBorderColor = StowPineMuted,
+                            focusedContainerColor = StowPineElevated,
+                            unfocusedContainerColor = StowPineElevated
+                        )
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(16.dp))
 
             Button(
                 onClick = {
-                    val fmt = selectedFormat ?: return@Button
+                    val baseFmt = selectedFormat ?: return@Button
+                    val trim = if (showTrim) YtDlpEngine.buildTrimSection(trimStart, trimEnd) else null
+                    val fmt = baseFmt.copy(trimSection = trim)
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onDownload(fmt, embedSubtitles, embedThumbnail, incognito)
                 },

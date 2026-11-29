@@ -19,6 +19,11 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
 
 @Serializable
@@ -28,7 +33,8 @@ data class StowFormatOption(
     val sizeLabel: String,      // e.g. "28.4 MB" or "Auto"
     val formatSelector: String, // yt-dlp -f selector
     val isAudio: Boolean,
-    val audioExt: String = "m4a"
+    val audioExt: String = "m4a",
+    val trimSection: String? = null // e.g. "*0:10-1:30"
 )
 
 @Serializable
@@ -42,7 +48,8 @@ data class StowMediaInfo(
     val sourceUrl: String,
     val description: String?,
     val videoFormats: List<StowFormatOption>,
-    val audioFormats: List<StowFormatOption>
+    val audioFormats: List<StowFormatOption>,
+    val alreadyInLibrary: Boolean = false
 ) {
     fun formattedDuration(): String {
         if (durationSec <= 0) return ""
@@ -56,6 +63,23 @@ data class StowMediaInfo(
         }
     }
 }
+
+@Serializable
+data class StowPlaylistEntry(
+    val id: String,
+    val title: String,
+    val url: String,
+    val durationSec: Int = 0,
+    val uploader: String = ""
+)
+
+@Serializable
+data class StowPlaylistInfo(
+    val title: String,
+    val uploader: String,
+    val sourceUrl: String,
+    val entries: List<StowPlaylistEntry>
+)
 
 class YtDlpEngine(
     private val context: Context,
@@ -136,6 +160,53 @@ class YtDlpEngine(
             true
         } catch (_: Exception) {
             false
+        }
+    }
+
+    suspend fun fetchPlaylistInfo(url: String): Result<StowPlaylistInfo> = withContext(Dispatchers.IO) {
+        if (!awaitEngineReady()) {
+            return@withContext Result.failure(CustomThrowable(AppError.EngineNotReady))
+        }
+        try {
+            ExtractionLogger.log("YT-DLP", "Fetching playlist: $url")
+            val request = YoutubeDLRequest(url).apply {
+                addOption("--flat-playlist")
+                addOption("--dump-single-json")
+                addOption("--playlist-end", "50")
+                applyCommonOptions(this, url)
+            }
+            val response = YoutubeDL.getInstance().execute(request)
+            val rawOut = response.out.orEmpty().trim()
+            val jsonObj = Json { ignoreUnknownKeys = true; isLenient = true }.parseToJsonElement(rawOut).jsonObject
+            val title = jsonObj["title"]?.jsonPrimitive?.content?.trim().orEmpty().ifBlank { "Playlist" }
+            val uploader = jsonObj["uploader"]?.jsonPrimitive?.content?.trim().orEmpty()
+            val rawEntries = jsonObj["entries"]?.jsonArray.orEmpty()
+            val entries = rawEntries.mapNotNull { el ->
+                val obj = el.jsonObject
+                val id = obj["id"]?.jsonPrimitive?.content.orEmpty()
+                val entryUrl = obj["url"]?.jsonPrimitive?.content?.takeIf { it.startsWith("http") }
+                    ?: obj["webpage_url"]?.jsonPrimitive?.content?.takeIf { it.startsWith("http") }
+                    ?: if (id.isNotBlank() && isYouTubeUrl(url)) "https://www.youtube.com/watch?v=$id" else null
+                if (entryUrl == null) return@mapNotNull null
+                val entryTitle = obj["title"]?.jsonPrimitive?.content?.trim().orEmpty().ifBlank { id.ifBlank { "Item" } }
+                val dur = obj["duration"]?.jsonPrimitive?.intOrNull ?: 0
+                val up = obj["uploader"]?.jsonPrimitive?.content?.trim().orEmpty()
+                StowPlaylistEntry(
+                    id = id.ifBlank { entryUrl.hashCode().toString() },
+                    title = entryTitle,
+                    url = entryUrl,
+                    durationSec = dur,
+                    uploader = up
+                )
+            }
+            if (entries.isEmpty()) {
+                return@withContext Result.failure(CustomThrowable(AppError.PostNotFound))
+            }
+            ExtractionLogger.log("YT-DLP", "Playlist resolved: $title (${entries.size} items)")
+            Result.success(StowPlaylistInfo(title = title, uploader = uploader, sourceUrl = url, entries = entries))
+        } catch (e: Exception) {
+            ExtractionLogger.log("YT-DLP", "Playlist fetch error: ${e.message}")
+            Result.failure(mapYtDlpError(e.message.orEmpty()))
         }
     }
 
@@ -227,6 +298,14 @@ class YtDlpEngine(
                     formatSelector = "bestaudio/best",
                     isAudio = true,
                     audioExt = "mp3"
+                ),
+                StowFormatOption(
+                    id = "a_flac",
+                    label = "Audio · FLAC (Lossless)",
+                    sizeLabel = "Hi-Fi",
+                    formatSelector = "bestaudio/best",
+                    isAudio = true,
+                    audioExt = "flac"
                 )
             )
 
@@ -238,8 +317,11 @@ class YtDlpEngine(
                 ?: info.extractor?.trim()
                 ?: "Web"
 
+            val resolvedId = info.id ?: url.hashCode().toString()
+            val alreadySaved = downloadedMediaDao.findExisting(resolvedId, 0) != null
+
             val mediaInfo = StowMediaInfo(
-                id = info.id ?: url.hashCode().toString(),
+                id = resolvedId,
                 title = cleanTitle,
                 creator = creator,
                 platform = platform,
@@ -248,7 +330,8 @@ class YtDlpEngine(
                 sourceUrl = info.webpageUrl ?: url,
                 description = info.description,
                 videoFormats = videoOptions,
-                audioFormats = audioOptions
+                audioFormats = audioOptions,
+                alreadyInLibrary = alreadySaved
             )
             ExtractionLogger.log("YT-DLP", "Resolved: ${mediaInfo.title} ($platform, ${videoOptions.size} video opts)")
             Result.success(mediaInfo)
@@ -287,6 +370,9 @@ class YtDlpEngine(
         val includeAutoSubs = userPrefsRepository.includeAutoSubtitles.first()
         val useAria2c = userPrefsRepository.useAria2c.first()
         val globalIncognito = userPrefsRepository.incognitoMode.first()
+        val customOutputTreeUri = userPrefsRepository.customOutputTreeUri.first()
+        val speedLimitKbps = userPrefsRepository.speedLimitKbps.first()
+        val customArgs = userPrefsRepository.customYtDlpArgs.first()
         val isIncognito = incognito || globalIncognito
 
         val tempDir = File(context.cacheDir, "stow_dl_$taskId").apply { mkdirs() }
@@ -299,6 +385,20 @@ class YtDlpEngine(
                 addOption("--concurrent-fragments", "4")
                 addOption("--embed-chapters")
                 applyCommonOptions(this, mediaInfo.sourceUrl)
+
+                if (speedLimitKbps > 0) {
+                    addOption("-r", "${speedLimitKbps}K")
+                }
+
+                if (!format.trimSection.isNullOrBlank()) {
+                    addOption("--download-sections", format.trimSection)
+                    addOption("--force-keyframes-at-cuts")
+                }
+
+                // Apply user-configured custom yt-dlp flags (power users)
+                parseExtraArgs(customArgs).forEach { (flag, value) ->
+                    if (value != null) addOption(flag, value) else addOption(flag)
+                }
 
                 // Use Aria2c for non-YouTube hosts only (YouTube frequently 403s multi-connection aria2c)
                 if (useAria2c && CleanSaverApplication.isAria2cReady.get() && !isYouTubeUrl(mediaInfo.sourceUrl)) {
@@ -371,7 +471,10 @@ class YtDlpEngine(
                 sourceFile = outputFile,
                 fileName = displayFileName,
                 mediaType = mediaType,
-                options = SaveOptions(albumName = albumName)
+                options = SaveOptions(
+                    albumName = albumName,
+                    customOutputTreeUri = customOutputTreeUri
+                )
             ).getOrThrow()
 
             val entity = DownloadedMediaEntity(
@@ -489,6 +592,50 @@ class YtDlpEngine(
     }
 
     companion object {
+        fun isPlaylistUrl(url: String): Boolean {
+            val lower = url.lowercase()
+            return lower.contains("/playlist?") ||
+                lower.contains("&list=") ||
+                lower.contains("?list=") ||
+                (lower.contains("soundcloud.com/") && lower.contains("/sets/"))
+        }
+
+        fun buildTrimSection(start: String, end: String): String? {
+            val s = start.trim()
+            val e = end.trim()
+            if (s.isBlank() && e.isBlank()) return null
+            val from = s.ifBlank { "0:00" }
+            val to = e.ifBlank { "inf" }
+            return "*$from-$to"
+        }
+
+        fun parseExtraArgs(raw: String): List<Pair<String, String?>> {
+            val tokens = Regex("""[^\s"']+|"([^"]*)"|'([^']*)'""")
+                .findAll(raw.trim())
+                .map { m ->
+                    m.groupValues[1].ifEmpty { m.groupValues[2].ifEmpty { m.value } }
+                }
+                .toList()
+            val result = mutableListOf<Pair<String, String?>>()
+            var i = 0
+            while (i < tokens.size) {
+                val tok = tokens[i]
+                if (tok.startsWith("-")) {
+                    val next = tokens.getOrNull(i + 1)
+                    if (next != null && !next.startsWith("-")) {
+                        result.add(tok to next)
+                        i += 2
+                    } else {
+                        result.add(tok to null)
+                        i += 1
+                    }
+                } else {
+                    i += 1
+                }
+            }
+            return result
+        }
+
         fun formatFileSize(bytes: Long): String {
             if (bytes < 1024L) return "$bytes B"
             val kb = bytes / 1024.0

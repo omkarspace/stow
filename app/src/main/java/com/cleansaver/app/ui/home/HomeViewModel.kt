@@ -7,6 +7,8 @@ import com.cleansaver.app.data.engine.DownloadQueueManager
 import com.cleansaver.app.data.engine.QueueTask
 import com.cleansaver.app.data.engine.StowFormatOption
 import com.cleansaver.app.data.engine.StowMediaInfo
+import com.cleansaver.app.data.engine.StowPlaylistEntry
+import com.cleansaver.app.data.engine.StowPlaylistInfo
 import com.cleansaver.app.data.engine.YtDlpEngine
 import com.cleansaver.app.di.AppContainer
 import com.cleansaver.app.domain.model.AppError
@@ -86,9 +88,23 @@ class HomeViewModel(
 
             _uiState.update { it.copy(isValidating = false, isExtracting = true) }
 
-            // Single link -> fetch formats via yt-dlp and open FormatPickerBottomSheet
+            // Single link -> check if playlist first, otherwise fetch formats via yt-dlp
             if (urls.size == 1) {
                 val url = urls.first()
+                if (YtDlpEngine.isPlaylistUrl(url)) {
+                    _uiState.update { it.copy(extractionStatus = "Fetching playlist items...") }
+                    val playlistRes = ytDlpEngine.fetchPlaylistInfo(url)
+                    if (playlistRes.isSuccess && playlistRes.getOrThrow().entries.size > 1) {
+                        _uiState.update {
+                            it.copy(
+                                isExtracting = false,
+                                extractionStatus = null,
+                                pendingPlaylistInfo = playlistRes.getOrThrow()
+                            )
+                        }
+                        return@launch
+                    }
+                }
                 _uiState.update { it.copy(extractionStatus = "Fetching available formats...") }
                 val infoResult = ytDlpEngine.fetchMediaInfo(url)
 
@@ -196,6 +212,64 @@ class HomeViewModel(
 
     fun dismissFormatSheet() {
         _uiState.update { it.copy(pendingMediaInfo = null) }
+    }
+
+    fun dismissPlaylistSheet() {
+        _uiState.update { it.copy(pendingPlaylistInfo = null) }
+    }
+
+    fun enqueuePlaylistEntries(
+        playlist: StowPlaylistInfo,
+        entries: List<StowPlaylistEntry>,
+        mode: String
+    ) {
+        val format = when (mode) {
+            "AUDIO_M4A" -> StowFormatOption(
+                id = "a_m4a",
+                label = "Audio · M4A (Original)",
+                sizeLabel = "Fast",
+                formatSelector = "bestaudio[ext=m4a]/bestaudio",
+                isAudio = true,
+                audioExt = "m4a"
+            )
+            "AUDIO_MP3" -> StowFormatOption(
+                id = "a_mp3",
+                label = "Audio · MP3 (320 kbps)",
+                sizeLabel = "Universal",
+                formatSelector = "bestaudio/best",
+                isAudio = true,
+                audioExt = "mp3"
+            )
+            else -> StowFormatOption(
+                id = "best_mp4",
+                label = "Best Quality · MP4",
+                sizeLabel = "Auto",
+                formatSelector = "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best",
+                isAudio = false
+            )
+        }
+        entries.forEach { entry ->
+            val info = StowMediaInfo(
+                id = entry.id,
+                title = entry.title,
+                creator = entry.uploader.ifBlank { playlist.uploader },
+                platform = "PLAYLIST",
+                durationSec = entry.durationSec,
+                thumbnailUrl = null,
+                sourceUrl = entry.url,
+                description = null,
+                videoFormats = listOf(format),
+                audioFormats = listOf(format)
+            )
+            downloadQueueManager.enqueue(mediaInfo = info, format = format)
+        }
+        _uiState.update {
+            it.copy(
+                pendingPlaylistInfo = null,
+                inputUrl = "",
+                actionBannerMessage = "Queued ${entries.size} playlist item${if (entries.size == 1) "" else "s"}"
+            )
+        }
     }
 
     fun cancelQueueTask(taskId: String) {

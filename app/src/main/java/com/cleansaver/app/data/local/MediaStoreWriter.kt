@@ -5,6 +5,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
+import android.provider.DocumentsContract
 import android.provider.MediaStore
 import com.cleansaver.app.domain.model.AppError
 import com.cleansaver.app.domain.model.CustomThrowable
@@ -29,7 +30,8 @@ data class SavedFileMeta(val mediaStoreUri: String, val fileName: String, val fi
 data class SaveOptions(
     val wifiOnly: Boolean = false,
     val fileNamingPattern: String = "DEFAULT", // "DEFAULT" | "CREATOR_DATE"
-    val albumName: String = "Stow"
+    val albumName: String = "Stow",
+    val customOutputTreeUri: String = ""
 )
 
 class MediaStoreWriter(
@@ -98,6 +100,29 @@ class MediaStoreWriter(
         }
 
         val resolver = context.contentResolver
+
+        // If user selected a custom SAF output folder (e.g. SD card), try writing there first
+        if (options.customOutputTreeUri.isNotBlank()) {
+            try {
+                val treeUri = Uri.parse(options.customOutputTreeUri)
+                val parentDocUri = DocumentsContract.buildDocumentUriUsingTree(
+                    treeUri,
+                    DocumentsContract.getTreeDocumentId(treeUri)
+                )
+                val createdUri = DocumentsContract.createDocument(resolver, parentDocUri, mimeType, fileName)
+                if (createdUri != null) {
+                    FileInputStream(sourceFile).use { input ->
+                        resolver.openOutputStream(createdUri)?.use { output ->
+                            input.copyTo(output, bufferSize = 256 * 1024)
+                        } ?: throw IllegalStateException("Failed to open SAF output stream")
+                    }
+                    return@withContext Result.success(SavedFileMeta(createdUri.toString(), fileName, sourceFile.length()))
+                }
+            } catch (_: Exception) {
+                // Fall back gracefully to MediaStore if SAF grant was revoked or SD card unmounted
+            }
+        }
+
         val pendingUri = resolver.insert(collection, values)
             ?: return@withContext Result.failure(IllegalStateException("Failed to create MediaStore entry"))
 

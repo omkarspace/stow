@@ -207,10 +207,17 @@ class EphemeralWebViewExtractor(
                                     }
                                 }
 
-                                if (url.contains("google-analytics.com") ||
-                                    url.contains("facebook.net") ||
-                                    url.endsWith(".ttf") ||
-                                    url.endsWith(".woff2")
+                                val lowerUrl = url.lowercase()
+                                if (lowerUrl.contains("google-analytics.com") ||
+                                    lowerUrl.contains("googletagmanager.com") ||
+                                    lowerUrl.contains("doubleclick.net") ||
+                                    lowerUrl.contains("googlesyndication.com") ||
+                                    lowerUrl.contains("facebook.net") ||
+                                    lowerUrl.contains("facebook.com/tr") ||
+                                    lowerUrl.contains("/logging_client_events") ||
+                                    lowerUrl.contains("sentry.io") ||
+                                    lowerUrl.endsWith(".ttf") ||
+                                    lowerUrl.endsWith(".woff2")
                                 ) {
                                     return WebResourceResponse("text/plain", "UTF-8", null)
                                 }

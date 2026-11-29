@@ -1,5 +1,6 @@
 package com.cleansaver.app.util
 
+import com.cleansaver.app.data.engine.YtDlpEngine
 import com.cleansaver.app.data.local.MediaStoreWriter
 import com.cleansaver.app.domain.model.MediaCandidate
 import com.cleansaver.app.domain.model.MediaType
@@ -77,6 +78,35 @@ class FeatureUtilsTest {
         assertEquals("dQw4w9WgXcQ", entries.first().shortcode)
         assertTrue(entries.first().isFavorite)
         assertEquals("music", entries.first().tag)
+    }
+
+    @Test
+    fun `playlist url detection handles youtube playlists and soundcloud sets`() {
+        assertTrue(YtDlpEngine.isPlaylistUrl("https://www.youtube.com/playlist?list=PL12345"))
+        assertTrue(YtDlpEngine.isPlaylistUrl("https://www.youtube.com/watch?v=abc&list=PL12345"))
+        assertTrue(YtDlpEngine.isPlaylistUrl("https://soundcloud.com/artist/sets/album"))
+        assertFalse(YtDlpEngine.isPlaylistUrl("https://www.youtube.com/watch?v=dQw4w9WgXcQ"))
+    }
+
+    @Test
+    fun `trim section builder formats start and end timestamps`() {
+        assertEquals(null, YtDlpEngine.buildTrimSection("", ""))
+        assertEquals("*0:10-1:30", YtDlpEngine.buildTrimSection("0:10", "1:30"))
+        assertEquals("*0:00-0:45", YtDlpEngine.buildTrimSection("", "0:45"))
+        assertEquals("*1:00-inf", YtDlpEngine.buildTrimSection("1:00", ""))
+    }
+
+    @Test
+    fun `custom yt-dlp extra args parser handles flags and quoted values`() {
+        val parsed = YtDlpEngine.parseExtraArgs("--geo-bypass --proxy \"socks5://127.0.0.1:9050\" -N 8")
+        assertEquals(
+            listOf(
+                "--geo-bypass" to null,
+                "--proxy" to "socks5://127.0.0.1:9050",
+                "-N" to "8"
+            ),
+            parsed
+        )
     }
 }
 

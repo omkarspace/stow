@@ -22,6 +22,9 @@ interface UserPrefsRepository {
     val concurrentDownloads: Flow<Int> // 1..4
     val useAria2c: Flow<Boolean>
     val cookiesEnabled: Flow<Boolean>
+    val customOutputTreeUri: Flow<String>
+    val speedLimitKbps: Flow<Int> // 0 = unlimited
+    val customYtDlpArgs: Flow<String>
 
     suspend fun setThemeMode(mode: String)
     suspend fun setAmoledDark(enabled: Boolean)
@@ -42,4 +45,7 @@ interface UserPrefsRepository {
     suspend fun setConcurrentDownloads(count: Int)
     suspend fun setUseAria2c(enabled: Boolean)
     suspend fun setCookiesEnabled(enabled: Boolean)
+    suspend fun setCustomOutputTreeUri(uri: String)
+    suspend fun setSpeedLimitKbps(kbps: Int)
+    suspend fun setCustomYtDlpArgs(args: String)
 }

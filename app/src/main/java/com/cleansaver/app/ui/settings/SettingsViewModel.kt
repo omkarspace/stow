@@ -155,22 +155,38 @@ class SettingsViewModel(
         EngineStatus(updating, msg, ok, logs, hasCookies)
     }
 
+    private data class PowerPrefs(
+        val customOutputTreeUri: String,
+        val speedLimitKbps: Int,
+        val customYtDlpArgs: String
+    )
+
+    private val powerPrefsFlow = combine(
+        userPrefsRepository.customOutputTreeUri,
+        userPrefsRepository.speedLimitKbps,
+        userPrefsRepository.customYtDlpArgs
+    ) { treeUri, speedKbps, customArgs ->
+        PowerPrefs(treeUri, speedKbps, customArgs)
+    }
+
     private val allPrefsFlow = combine(
         corePrefsFlow,
         automationPrefsFlow,
         downloadPrefsFlow,
-        enginePrefsFlow
-    ) { core, auto, dl, engPrefs ->
-        Pair(Pair(core, auto), Pair(dl, engPrefs))
+        enginePrefsFlow,
+        powerPrefsFlow
+    ) { core, auto, dl, engPrefs, power ->
+        Triple(Pair(core, auto), Pair(dl, engPrefs), power)
     }
 
     val uiState: StateFlow<SettingsUiState> = combine(
         allPrefsFlow,
         actionStateFlow,
         engineStatusFlow
-    ) { prefsPair, act, eng ->
-        val (core, auto) = prefsPair.first
-        val (dl, engPrefs) = prefsPair.second
+    ) { prefsTriple, act, eng ->
+        val (core, auto) = prefsTriple.first
+        val (dl, engPrefs) = prefsTriple.second
+        val power = prefsTriple.third
         SettingsUiState(
             themeMode = core.theme,
             amoledDark = core.amoledDark,
@@ -183,6 +199,9 @@ class SettingsViewModel(
             incognitoMode = auto.incognito,
             cookiesEnabled = auto.cookiesEnabled,
             hasCookies = eng.hasCookies,
+            customOutputTreeUri = power.customOutputTreeUri,
+            speedLimitKbps = power.speedLimitKbps,
+            customYtDlpArgs = power.customYtDlpArgs,
             qualityPreference = dl.quality,
             fileNamingPattern = dl.naming,
             customAlbumName = dl.album,
@@ -286,6 +305,18 @@ class SettingsViewModel(
 
     fun setCookiesEnabled(enabled: Boolean) {
         viewModelScope.launch { userPrefsRepository.setCookiesEnabled(enabled) }
+    }
+
+    fun setCustomOutputTreeUri(uri: String) {
+        viewModelScope.launch { userPrefsRepository.setCustomOutputTreeUri(uri) }
+    }
+
+    fun setSpeedLimitKbps(kbps: Int) {
+        viewModelScope.launch { userPrefsRepository.setSpeedLimitKbps(kbps) }
+    }
+
+    fun setCustomYtDlpArgs(args: String) {
+        viewModelScope.launch { userPrefsRepository.setCustomYtDlpArgs(args) }
     }
 
     fun saveCookiesFromText(rawText: String): Boolean {

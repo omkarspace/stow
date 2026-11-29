@@ -91,6 +91,7 @@ import com.cleansaver.app.domain.model.MediaCandidate
 import com.cleansaver.app.domain.model.MediaType
 import com.cleansaver.app.ui.components.FormatPickerBottomSheet
 import com.cleansaver.app.ui.components.MediaPreviewDialog
+import com.cleansaver.app.ui.components.PlaylistPickerBottomSheet
 import com.cleansaver.app.ui.components.StowActionButton
 import com.cleansaver.app.ui.components.StowCanvasHeader
 import com.cleansaver.app.ui.components.StowDarkBadge
@@ -813,6 +814,16 @@ fun HomeScreen(
                 viewModel.enqueueDownload(info, format, subs, thumb, incognito)
             },
             onDismiss = { viewModel.dismissFormatSheet() }
+        )
+    }
+
+    state.pendingPlaylistInfo?.let { playlist ->
+        PlaylistPickerBottomSheet(
+            playlist = playlist,
+            onQueueSelected = { entries, mode ->
+                viewModel.enqueuePlaylistEntries(playlist, entries, mode)
+            },
+            onDismiss = { viewModel.dismissPlaylistSheet() }
         )
     }
 
