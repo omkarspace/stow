@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import com.cleansaver.app.data.engine.DownloadQueueManager
 import com.cleansaver.app.data.engine.StowFormatOption
 import com.cleansaver.app.data.engine.StowMediaInfo
+import com.cleansaver.app.data.engine.StowPlaylistEntry
+import com.cleansaver.app.data.engine.StowPlaylistInfo
 import com.cleansaver.app.data.engine.YtDlpEngine
 import com.cleansaver.app.di.AppContainer
 import com.cleansaver.app.domain.model.AppError
@@ -45,14 +47,18 @@ class ShareReceiverViewModel(
             _uiState.value = ShareSheetUiState.Error(AppError.InvalidUrl)
             return
         }
-        if (url.contains("instagram.com/stories/", ignoreCase = true)) {
-            _uiState.value = ShareSheetUiState.Error(AppError.StoriesNotSupported)
-            return
-        }
 
         viewModelScope.launch {
             _uiState.value = ShareSheetUiState.Loading
             val instantSave = userPrefsRepository.instantShareSave.first()
+
+            if (!instantSave && YtDlpEngine.isPlaylistUrl(url)) {
+                val playlistRes = ytDlpEngine.fetchPlaylistInfo(url)
+                if (playlistRes.isSuccess && playlistRes.getOrThrow().entries.size > 1) {
+                    _uiState.value = ShareSheetUiState.PlaylistPickerReady(playlistRes.getOrThrow())
+                    return@launch
+                }
+            }
 
             val ytResult = ytDlpEngine.fetchMediaInfo(url)
             if (ytResult.isSuccess) {
@@ -104,6 +110,54 @@ class ShareReceiverViewModel(
             incognito = incognito
         )
         _uiState.value = ShareSheetUiState.Enqueued(mediaInfo.title)
+    }
+
+    fun enqueuePlaylist(
+        playlist: StowPlaylistInfo,
+        entries: List<StowPlaylistEntry>,
+        mode: String
+    ) {
+        val format = when (mode) {
+            "AUDIO_M4A" -> StowFormatOption(
+                id = "a_m4a",
+                label = "Audio · M4A (Original)",
+                sizeLabel = "Fast",
+                formatSelector = "bestaudio[ext=m4a]/bestaudio",
+                isAudio = true,
+                audioExt = "m4a"
+            )
+            "AUDIO_MP3" -> StowFormatOption(
+                id = "a_mp3",
+                label = "Audio · MP3 (320 kbps)",
+                sizeLabel = "Universal",
+                formatSelector = "bestaudio/best",
+                isAudio = true,
+                audioExt = "mp3"
+            )
+            else -> StowFormatOption(
+                id = "best_mp4",
+                label = "Best Quality · MP4",
+                sizeLabel = "Auto",
+                formatSelector = "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best",
+                isAudio = false
+            )
+        }
+        entries.forEach { entry ->
+            val info = StowMediaInfo(
+                id = entry.id,
+                title = entry.title,
+                creator = entry.uploader.ifBlank { playlist.uploader },
+                platform = "PLAYLIST",
+                durationSec = entry.durationSec,
+                thumbnailUrl = null,
+                sourceUrl = entry.url,
+                description = null,
+                videoFormats = listOf(format),
+                audioFormats = listOf(format)
+            )
+            downloadQueueManager.enqueue(mediaInfo = info, format = format)
+        }
+        _uiState.value = ShareSheetUiState.Enqueued("${entries.size} playlist items")
     }
 
     fun startDownload(candidates: List<MediaCandidate>) {

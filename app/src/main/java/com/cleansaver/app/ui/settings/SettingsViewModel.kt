@@ -396,6 +396,14 @@ class SettingsViewModel(
         viewModelScope.launch { libraryRepository.clearHistory() }
     }
 
+    fun clearEngineCache(onResult: (String) -> Unit) {
+        viewModelScope.launch {
+            val freed = ytDlpEngine.clearEngineCache()
+            val label = if (freed > 0L) "Freed ${YtDlpEngine.formatFileSize(freed)} of temp cache" else "Engine cache is already clean"
+            onResult(label)
+        }
+    }
+
     companion object {
         fun provideFactory(container: AppContainer): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {

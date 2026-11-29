@@ -118,6 +118,20 @@ class YtDlpEngine(
         } catch (_: Exception) {}
     }
 
+    suspend fun clearEngineCache(): Long = withContext(Dispatchers.IO) {
+        var freed = 0L
+        try {
+            context.cacheDir.listFiles()?.forEach { f ->
+                if (f.name.startsWith("stow_dl_") || f.name == "ytdlp_cache" || f.name.startsWith("cs_")) {
+                    freed += f.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+                    f.deleteRecursively()
+                }
+            }
+            ExtractionLogger.log("YT-DLP", "Cleared engine cache (${formatFileSize(freed)})")
+        } catch (_: Exception) {}
+        freed
+    }
+
     suspend fun getQualityPreference(): String = withContext(Dispatchers.IO) {
         userPrefsRepository.qualityPreference.first()
     }

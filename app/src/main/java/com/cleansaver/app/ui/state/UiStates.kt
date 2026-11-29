@@ -28,6 +28,7 @@ sealed interface ShareSheetUiState {
     data object Idle : ShareSheetUiState
     data object Loading : ShareSheetUiState
     data class FormatPickerReady(val mediaInfo: StowMediaInfo) : ShareSheetUiState
+    data class PlaylistPickerReady(val playlist: StowPlaylistInfo) : ShareSheetUiState
     data class Enqueued(val title: String) : ShareSheetUiState
     data class PreviewReady(val candidates: List<MediaCandidate>) : ShareSheetUiState
     data class Downloading(val progressMap: Map<Int, DownloadProgress>) : ShareSheetUiState

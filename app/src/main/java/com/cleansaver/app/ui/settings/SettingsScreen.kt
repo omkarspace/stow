@@ -1,5 +1,6 @@
 package com.cleansaver.app.ui.settings
 
+import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -690,6 +691,26 @@ fun SettingsScreen(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column(modifier = Modifier.weight(1f)) {
+                    Text("Clear engine cache", style = MaterialTheme.typography.titleMedium, color = StowInkOnDark)
+                    Text("Removes leftover temp & yt-dlp cache files", style = MaterialTheme.typography.bodySmall, color = StowInkMutedOnDark)
+                }
+                TextButton(onClick = {
+                    viewModel.clearEngineCache { msg ->
+                        scope.launch { snackbarHostState.showSnackbar(msg) }
+                    }
+                }) {
+                    Text("CLEAN", color = StowLavender, style = MaterialTheme.typography.labelSmall)
+                }
+            }
+
+            HorizontalDivider(modifier = Modifier.padding(vertical = 14.dp), color = StowPineMuted)
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
                     Text("Clear library history", style = MaterialTheme.typography.titleMedium, color = StowInkOnDark)
                     Text("Gallery files stay intact", style = MaterialTheme.typography.bodySmall, color = StowInkMutedOnDark)
                 }
@@ -750,8 +771,19 @@ fun SettingsScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showDiagnostics = false }) {
-                    Text("CLOSE", color = StowLavender, style = MaterialTheme.typography.labelSmall)
+                Row {
+                    if (state.diagnosticLogs.isNotEmpty()) {
+                        TextButton(onClick = {
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            cm?.setPrimaryClip(ClipData.newPlainText("Stow Logs", state.diagnosticLogs.joinToString("\n")))
+                            scope.launch { snackbarHostState.showSnackbar("Copied logs to clipboard") }
+                        }) {
+                            Text("COPY", color = StowInkOnDark, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                    TextButton(onClick = { showDiagnostics = false }) {
+                        Text("CLOSE", color = StowLavender, style = MaterialTheme.typography.labelSmall)
+                    }
                 }
             },
             dismissButton = {

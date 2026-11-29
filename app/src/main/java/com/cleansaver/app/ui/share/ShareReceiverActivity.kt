@@ -42,6 +42,7 @@ import com.cleansaver.app.CleanSaverApplication
 import com.cleansaver.app.domain.model.DownloadProgress
 import com.cleansaver.app.domain.model.MediaType
 import com.cleansaver.app.ui.components.FormatPickerBottomSheet
+import com.cleansaver.app.ui.components.PlaylistPickerBottomSheet
 import com.cleansaver.app.ui.components.StowLavenderBadge
 import com.cleansaver.app.ui.components.StowSegmentedProgressBar
 import com.cleansaver.app.ui.home.formatAppError
@@ -107,6 +108,18 @@ fun ShareReceiverSheet(
             mediaInfo = info,
             onDownload = { format, subs, thumb, incognito ->
                 viewModel.enqueueFormat(info, format, subs, thumb, incognito)
+            },
+            onDismiss = onDismiss
+        )
+        return
+    }
+
+    if (state is ShareSheetUiState.PlaylistPickerReady) {
+        val playlist = (state as ShareSheetUiState.PlaylistPickerReady).playlist
+        PlaylistPickerBottomSheet(
+            playlist = playlist,
+            onQueueSelected = { entries, mode ->
+                viewModel.enqueuePlaylist(playlist, entries, mode)
             },
             onDismiss = onDismiss
         )
@@ -283,7 +296,8 @@ fun ShareReceiverSheet(
                     }
                 }
 
-                is ShareSheetUiState.FormatPickerReady -> {}
+                is ShareSheetUiState.FormatPickerReady,
+                is ShareSheetUiState.PlaylistPickerReady -> {}
             }
 
             Spacer(modifier = Modifier.height(24.dp))

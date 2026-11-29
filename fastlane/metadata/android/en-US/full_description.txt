@@ -1,11 +1,11 @@
-Stow is a minimal, open-source, 100% on-device Android utility that saves public videos, Reels, photos, carousels, and audio directly to your device with zero ads, zero logins, and zero tracking.
+Stow is a free, open-source, 100% on-device universal media downloader for Android powered by local yt-dlp, FFmpeg, and Aria2c — with zero ads, zero logins, zero trackers, and zero cloud servers.
 
 Key Features:
-- Multi-Platform: Save public media from Instagram, Threads, X (Twitter), Reddit (with native DASH audio muxing), Pinterest, TikTok, and YouTube Shorts.
-- Native Audio Extraction: Extract .m4a audio tracks directly on-device using Android MediaExtractor & MediaMuxer with zero FFmpeg bloat.
-- Caption & Hashtags: Copy captions and hashtags in 1 tap and search your saved Library by caption or @creator.
-- Instant Share & Batch Queue: Share directly from any app for 1-tap saving, paste multiple links at once, or use the Quick Settings tile and Home Screen widget.
-- Smart Library & Biometric Vault: Organize with Favorites, custom tags, sorting, bulk actions, and optional BiometricPrompt vault lock.
-- Privacy First: 100% on-device. No backend servers, no analytics, no logins.
+- 1,000+ Supported Sites: Save videos, Reels, Shorts, playlists, photos, and audio from YouTube, Instagram, TikTok, X (Twitter), Reddit, Threads, Pinterest, SoundCloud, Vimeo, Twitch, and more.
+- Format & Quality Picker: Pick exact resolutions (4K, 2K, 1080p, 720p, 480p, 360p MP4) or extract audio as M4A, OPUS, MP3 (320 kbps), or FLAC (Lossless) with embedded cover art, metadata, chapters, and SponsorBlock.
+- Playlist Picker & Trim/Cut: Batch-select playlist items right from Stow or the Share Sheet, and trim clips by start/end timestamp before downloading.
+- Reliable Background Queue: Runs in a Foreground Service with a persistent Room queue, configurable concurrency (1–4), per-task notifications with Cancel/Open/Share, Wi-Fi-only auto-resume, and 1-tap Retry All.
+- Privacy First: Zero analytics, zero Play Services, Incognito mode (no history), optional local cookies.txt (on-device only), Biometric Vault with FLAG_SECURE and auto re-lock, and an in-app Network Audit.
+- Power Controls: 1-tap yt-dlp updates (Stable / Nightly / Master), custom SAF/SD card output folder, download speed limit, custom yt-dlp flags, AMOLED Pitch Black & Material You themes, and JSON backup export/import.
 
-Stow is an independent utility unaffiliated with Meta, X, Reddit, Pinterest, TikTok, or YouTube. Users are responsible for respecting creator rights and fair-use guidelines.
+Stow is an independent open-source utility unaffiliated with YouTube, Meta, X, Reddit, Pinterest, or TikTok. Please respect creator rights and fair-use guidelines.
