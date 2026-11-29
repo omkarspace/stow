@@ -85,6 +85,9 @@ fun MediaPreviewDialog(
     isVideo: Boolean,
     title: String,
     isAudio: Boolean = false,
+    positionLabel: String? = null,
+    onPrevious: (() -> Unit)? = null,
+    onNext: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -220,6 +223,14 @@ fun MediaPreviewDialog(
                                     detectTapGestures(
                                         onTap = {
                                             if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
+                                        },
+                                        onDoubleTap = { tapOffset ->
+                                            if (tapOffset.x < size.width / 2f) {
+                                                exoPlayer.seekTo((exoPlayer.currentPosition - 10_000L).coerceAtLeast(0L))
+                                            } else {
+                                                val target = (exoPlayer.currentPosition + 10_000L).coerceAtMost(durationMs.coerceAtLeast(0L))
+                                                exoPlayer.seekTo(target)
+                                            }
                                         }
                                     )
                                 }
@@ -419,21 +430,56 @@ fun MediaPreviewDialog(
 
                     Spacer(modifier = Modifier.width(12.dp))
 
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = StowInkOnDark,
-                        modifier = Modifier.weight(1f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = StowInkOnDark,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (!positionLabel.isNullOrBlank()) {
+                            Text(
+                                text = positionLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = StowLavender
+                            )
+                        }
+                    }
+
+                    if (onPrevious != null) {
+                        IconButton(
+                            onClick = onPrevious,
+                            modifier = Modifier
+                                .size(36.dp)
+                                .background(StowPineDark.copy(alpha = 0.75f), CircleShape)
+                        ) {
+                            Text("‹", style = MaterialTheme.typography.titleLarge, color = StowInkOnDark)
+                        }
+                        Spacer(modifier = Modifier.width(6.dp))
+                    }
+                    if (onNext != null) {
+                        IconButton(
+                            onClick = onNext,
+                            modifier = Modifier
+                                .size(36.dp)
+                                .background(StowPineDark.copy(alpha = 0.75f), CircleShape)
+                        ) {
+                            Text("›", style = MaterialTheme.typography.titleLarge, color = StowInkOnDark)
+                        }
+                        Spacer(modifier = Modifier.width(6.dp))
+                    }
 
                     if (isLocalContent) {
                         IconButton(
                             onClick = {
                                 try {
                                     val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                        type = if (isVideo) "video/*" else "image/*"
+                                        type = when {
+                                            isAudio -> "audio/*"
+                                            isVideo -> "video/*"
+                                            else -> "image/*"
+                                        }
                                         putExtra(Intent.EXTRA_STREAM, Uri.parse(mediaUriOrUrl))
                                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                     }

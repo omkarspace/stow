@@ -748,11 +748,18 @@ fun LibraryScreen(
     }
 
     previewItem?.let { item ->
+        val currentIdx = visibleItems.indexOfFirst { it.id == item.id }
+        val prevItem = if (currentIdx > 0) visibleItems[currentIdx - 1] else null
+        val nextItem = if (currentIdx in 0 until visibleItems.lastIndex) visibleItems[currentIdx + 1] else null
+        val posLabel = if (currentIdx >= 0 && visibleItems.size > 1) "${currentIdx + 1} / ${visibleItems.size}" else null
         MediaPreviewDialog(
             mediaUriOrUrl = item.mediaStoreUri,
             isVideo = item.mediaType == "VIDEO",
             isAudio = item.mediaType == "AUDIO",
             title = item.title.ifBlank { item.fileName },
+            positionLabel = posLabel,
+            onPrevious = prevItem?.let { { previewItem = it } },
+            onNext = nextItem?.let { { previewItem = it } },
             onDismiss = { previewItem = null }
         )
     }
