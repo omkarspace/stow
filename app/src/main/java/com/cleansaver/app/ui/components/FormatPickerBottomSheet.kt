@@ -66,6 +66,12 @@ import com.cleansaver.app.ui.theme.StowPineDark
 import com.cleansaver.app.ui.theme.StowPineElevated
 import com.cleansaver.app.ui.theme.StowPineMuted
 
+private object FormatPickerMemory {
+    var lastTab: Int = 0 // 0 = VIDEO, 1 = AUDIO
+    var lastEmbedSubs: Boolean = false
+    var lastEmbedThumb: Boolean = true
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun FormatPickerBottomSheet(
@@ -75,13 +81,19 @@ fun FormatPickerBottomSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val haptics = LocalHapticFeedback.current
-    var activeTab by remember { mutableIntStateOf(0) } // 0 = VIDEO, 1 = AUDIO
+    var activeTab by remember { mutableIntStateOf(FormatPickerMemory.lastTab) } // 0 = VIDEO, 1 = AUDIO
     val options = if (activeTab == 0) mediaInfo.videoFormats else mediaInfo.audioFormats
     var selectedFormat by remember(activeTab, mediaInfo.id) {
-        mutableStateOf(options.firstOrNull())
+        mutableStateOf(
+            if (activeTab == 0) {
+                options.firstOrNull { it.id == "v_1080" } ?: options.firstOrNull()
+            } else {
+                options.firstOrNull()
+            }
+        )
     }
-    var embedSubtitles by remember { mutableStateOf(false) }
-    var embedThumbnail by remember { mutableStateOf(true) }
+    var embedSubtitles by remember { mutableStateOf(FormatPickerMemory.lastEmbedSubs) }
+    var embedThumbnail by remember { mutableStateOf(FormatPickerMemory.lastEmbedThumb) }
     var incognito by remember { mutableStateOf(false) }
     var showTrim by remember { mutableStateOf(false) }
     var trimStart by remember { mutableStateOf("") }
@@ -287,11 +299,25 @@ fun FormatPickerBottomSheet(
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
                                 }
-                                Text(
-                                    text = option.label,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = if (isSelected) StowPineDark else StowInkOnDark
-                                )
+                                Column {
+                                    Text(
+                                        text = option.label,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = if (isSelected) StowPineDark else StowInkOnDark
+                                    )
+                                    val qualityTag = when (option.id) {
+                                        "v_1080" -> "RECOMMENDED"
+                                        "v_480", "v_360" -> "DATA SAVER"
+                                        else -> null
+                                    }
+                                    if (qualityTag != null) {
+                                        Text(
+                                            text = qualityTag,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (isSelected) StowPineDark.copy(alpha = 0.72f) else StowLavender
+                                        )
+                                    }
+                                }
                             }
                             Text(
                                 text = option.sizeLabel,
@@ -438,6 +464,9 @@ fun FormatPickerBottomSheet(
                         }
                     } else null
                     val fmt = baseFmt.copy(trimSection = trim)
+                    FormatPickerMemory.lastTab = activeTab
+                    FormatPickerMemory.lastEmbedSubs = embedSubtitles
+                    FormatPickerMemory.lastEmbedThumb = embedThumbnail
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onDownload(fmt, embedSubtitles, embedThumbnail, incognito)
                 },

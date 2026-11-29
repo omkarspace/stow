@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AudioFile
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -83,6 +84,7 @@ fun MediaPreviewDialog(
     mediaUriOrUrl: String,
     isVideo: Boolean,
     title: String,
+    isAudio: Boolean = false,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -120,7 +122,7 @@ fun MediaPreviewDialog(
                         alpha = (1f - (dragOffsetY / 700f)).coerceIn(0.4f, 1f)
                     }
             ) {
-                if (isVideo) {
+                if (isVideo || isAudio) {
                     var isPlaying by remember { mutableStateOf(true) }
                     var isMuted by remember { mutableStateOf(false) }
                     var playbackSpeed by remember { mutableFloatStateOf(1f) }
@@ -175,23 +177,54 @@ fun MediaPreviewDialog(
                         }
                     }
 
-                    AndroidView(
-                        factory = { ctx ->
-                            PlayerView(ctx).apply {
-                                player = exoPlayer
-                                useController = false
-                            }
-                        },
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .pointerInput(exoPlayer) {
-                                detectTapGestures(
-                                    onTap = {
-                                        if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
-                                    }
+                    if (isAudio) {
+                        Column(
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .padding(horizontal = 32.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(28.dp),
+                                color = StowPineDark,
+                                modifier = Modifier.size(120.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.AudioFile,
+                                    contentDescription = "Offline Audio",
+                                    tint = StowLavender,
+                                    modifier = Modifier.padding(32.dp)
                                 )
                             }
-                    )
+                            Spacer(modifier = Modifier.height(18.dp))
+                            StowLavenderBadge(text = "OFFLINE AUDIO")
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text(
+                                text = title.ifBlank { "Audio Track" },
+                                style = MaterialTheme.typography.titleLarge,
+                                color = StowInkOnDark,
+                                maxLines = 2
+                            )
+                        }
+                    } else {
+                        AndroidView(
+                            factory = { ctx ->
+                                PlayerView(ctx).apply {
+                                    player = exoPlayer
+                                    useController = false
+                                }
+                            },
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .pointerInput(exoPlayer) {
+                                    detectTapGestures(
+                                        onTap = {
+                                            if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
+                                        }
+                                    )
+                                }
+                        )
+                    }
 
                     if (isBuffering) {
                         CircularProgressIndicator(

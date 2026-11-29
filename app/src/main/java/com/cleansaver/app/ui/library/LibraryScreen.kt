@@ -197,6 +197,9 @@ fun LibraryScreen(
                                 color = StowInkOnDark,
                                 modifier = Modifier.weight(1f)
                             )
+                            TextButton(onClick = { viewModel.selectAllVisible() }) {
+                                Text("ALL", color = StowLavender, style = MaterialTheme.typography.labelSmall)
+                            }
                             IconButton(onClick = {
                                 val uris = ArrayList(
                                     visibleItems
@@ -747,6 +750,7 @@ fun LibraryScreen(
         MediaPreviewDialog(
             mediaUriOrUrl = item.mediaStoreUri,
             isVideo = item.mediaType == "VIDEO",
+            isAudio = item.mediaType == "AUDIO",
             title = item.title.ifBlank { item.fileName },
             onDismiss = { previewItem = null }
         )

@@ -141,6 +141,10 @@ class LibraryViewModel(
         }
     }
 
+    fun selectAllVisible() {
+        _selectedIds.value = uiState.value.items.map { it.id }.toSet()
+    }
+
     fun clearSelection() {
         _selectedIds.value = emptySet()
     }
