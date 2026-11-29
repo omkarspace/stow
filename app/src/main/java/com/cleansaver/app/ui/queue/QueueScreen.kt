@@ -30,12 +30,16 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -62,6 +66,7 @@ import com.cleansaver.app.ui.theme.StowPineDark
 import com.cleansaver.app.ui.theme.StowPineElevated
 import com.cleansaver.app.ui.theme.SuccessGreenDark
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun QueueScreen(
     homeViewModel: HomeViewModel
@@ -187,37 +192,65 @@ fun QueueScreen(
                     )
                 }
                 items(sectionTasks, key = { it.id }) { task ->
-                    QueueTaskCard(
-                        task = task,
-                        onCancel = { homeViewModel.cancelQueueTask(task.id) },
-                        onRetry = { homeViewModel.retryQueueTask(task.id) },
-                        onRemove = { homeViewModel.removeQueueTask(task.id) },
-                        onOpen = {
-                            task.savedUri?.let { uriStr ->
-                                try {
-                                    val mime = if (task.format.isAudio) "audio/*" else "video/*"
-                                    val intent = Intent(Intent.ACTION_VIEW).apply {
-                                        setDataAndType(Uri.parse(uriStr), mime)
-                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                    }
-                                    context.startActivity(intent)
-                                } catch (_: Exception) {}
+                    val canSwipeDismiss = task.status == QueueTaskStatus.COMPLETED ||
+                        task.status == QueueTaskStatus.FAILED ||
+                        task.status == QueueTaskStatus.CANCELLED
+                    val cardContent: @Composable () -> Unit = {
+                        QueueTaskCard(
+                            task = task,
+                            onCancel = { homeViewModel.cancelQueueTask(task.id) },
+                            onRetry = { homeViewModel.retryQueueTask(task.id) },
+                            onRemove = { homeViewModel.removeQueueTask(task.id) },
+                            onOpen = {
+                                task.savedUri?.let { uriStr ->
+                                    try {
+                                        val mime = if (task.format.isAudio) "audio/*" else "video/*"
+                                        val intent = Intent(Intent.ACTION_VIEW).apply {
+                                            setDataAndType(Uri.parse(uriStr), mime)
+                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        }
+                                        context.startActivity(intent)
+                                    } catch (_: Exception) {}
+                                }
+                            },
+                            onShare = {
+                                task.savedUri?.let { uriStr ->
+                                    try {
+                                        val mime = if (task.format.isAudio) "audio/*" else "video/*"
+                                        val intent = Intent(Intent.ACTION_SEND).apply {
+                                            type = mime
+                                            putExtra(Intent.EXTRA_STREAM, Uri.parse(uriStr))
+                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        }
+                                        context.startActivity(Intent.createChooser(intent, "Share Media"))
+                                    } catch (_: Exception) {}
+                                }
                             }
-                        },
-                        onShare = {
-                            task.savedUri?.let { uriStr ->
-                                try {
-                                    val mime = if (task.format.isAudio) "audio/*" else "video/*"
-                                    val intent = Intent(Intent.ACTION_SEND).apply {
-                                        type = mime
-                                        putExtra(Intent.EXTRA_STREAM, Uri.parse(uriStr))
-                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                    }
-                                    context.startActivity(Intent.createChooser(intent, "Share Media"))
-                                } catch (_: Exception) {}
+                        )
+                    }
+
+                    if (canSwipeDismiss) {
+                        val dismissState = rememberSwipeToDismissBoxState(
+                            confirmValueChange = { value ->
+                                if (value != SwipeToDismissBoxValue.Settled) {
+                                    homeViewModel.removeQueueTask(task.id)
+                                    true
+                                } else {
+                                    false
+                                }
                             }
+                        )
+                        SwipeToDismissBox(
+                            state = dismissState,
+                            backgroundContent = {},
+                            modifier = Modifier.animateItem(),
+                            content = { cardContent() }
+                        )
+                    } else {
+                        Box(modifier = Modifier.animateItem()) {
+                            cardContent()
                         }
-                    )
+                    }
                 }
             }
         }

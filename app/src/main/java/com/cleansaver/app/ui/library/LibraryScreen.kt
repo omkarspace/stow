@@ -457,6 +457,7 @@ fun LibraryScreen(
                     // Full-Bleed 4:5 Media Tile
                     Surface(
                         modifier = Modifier
+                            .animateItem()
                             .fillMaxWidth()
                             .aspectRatio(4f / 5f)
                             .combinedClickable(

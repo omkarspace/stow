@@ -38,7 +38,7 @@ fun DisclaimerBottomSheet(
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(28.dp),
-            color = StowPineDark
+            color = MaterialTheme.colorScheme.surface
         ) {
             Column(
                 modifier = Modifier
