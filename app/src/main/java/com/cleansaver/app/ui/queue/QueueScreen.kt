@@ -72,6 +72,11 @@ fun QueueScreen(
     val activeCount = tasks.count {
         it.status == QueueTaskStatus.DOWNLOADING || it.status == QueueTaskStatus.QUEUED
     }
+    val hasRetryable = tasks.any {
+        it.status == QueueTaskStatus.FAILED ||
+            it.status == QueueTaskStatus.CANCELLED ||
+            it.status == QueueTaskStatus.WAITING_WIFI
+    }
     val hasFinished = tasks.any {
         it.status == QueueTaskStatus.COMPLETED || it.status == QueueTaskStatus.FAILED || it.status == QueueTaskStatus.CANCELLED
     }
@@ -88,14 +93,27 @@ fun QueueScreen(
             StowCanvasHeader(
                 title = "QUEUE",
                 badgeText = if (activeCount > 0) "$activeCount ACTIVE" else "IDLE",
-                trailingAction = if (hasFinished) {
+                trailingAction = if (hasRetryable || hasFinished) {
                     {
-                        TextButton(onClick = { homeViewModel.clearCompletedQueue() }) {
-                            Text(
-                                text = "CLEAR DONE",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f)
-                            )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (hasRetryable) {
+                                TextButton(onClick = { homeViewModel.retryAllFailedQueue() }) {
+                                    Text(
+                                        text = "RETRY ALL",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = StowLavender
+                                    )
+                                }
+                            }
+                            if (hasFinished) {
+                                TextButton(onClick = { homeViewModel.clearCompletedQueue() }) {
+                                    Text(
+                                        text = "CLEAR DONE",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f)
+                                    )
+                                }
+                            }
                         }
                     }
                 } else null
@@ -253,7 +271,7 @@ private fun QueueTaskCard(
                         Icon(Icons.Default.Share, contentDescription = "Share", tint = StowLavender, modifier = Modifier.size(17.dp))
                     }
                 }
-                QueueTaskStatus.FAILED, QueueTaskStatus.CANCELLED -> {
+                QueueTaskStatus.FAILED, QueueTaskStatus.CANCELLED, QueueTaskStatus.WAITING_WIFI -> {
                     IconButton(onClick = onRemove, modifier = Modifier.size(32.dp)) {
                         Icon(Icons.Default.Close, contentDescription = "Remove", tint = StowInkMutedOnDark, modifier = Modifier.size(18.dp))
                     }
@@ -307,7 +325,9 @@ private fun QueueTaskCard(
                 }
             }
 
-            QueueTaskStatus.FAILED, QueueTaskStatus.CANCELLED -> {
+            QueueTaskStatus.FAILED, QueueTaskStatus.CANCELLED, QueueTaskStatus.WAITING_WIFI -> {
+                val isWaitingWifi = task.status == QueueTaskStatus.WAITING_WIFI
+                val statusColor = if (isWaitingWifi) StowLavender else ErrorRedDark
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -320,14 +340,18 @@ private fun QueueTaskCard(
                         Icon(
                             imageVector = Icons.Default.ErrorOutline,
                             contentDescription = null,
-                            tint = ErrorRedDark,
+                            tint = statusColor,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = if (task.status == QueueTaskStatus.CANCELLED) "Cancelled" else (task.errorMessage ?: "Download failed"),
+                            text = when (task.status) {
+                                QueueTaskStatus.CANCELLED -> "Cancelled"
+                                QueueTaskStatus.WAITING_WIFI -> task.errorMessage ?: "Waiting for Wi-Fi"
+                                else -> task.errorMessage ?: "Download failed"
+                            },
                             style = MaterialTheme.typography.bodySmall,
-                            color = ErrorRedDark,
+                            color = statusColor,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )

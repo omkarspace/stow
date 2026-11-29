@@ -7,10 +7,15 @@ import com.cleansaver.app.data.local.DownloadedMediaEntity
 import com.cleansaver.app.di.AppContainer
 import com.cleansaver.app.domain.repository.LibraryRepository
 import com.cleansaver.app.ui.state.LibraryUiState
+import com.cleansaver.app.util.LibraryBackupManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -43,10 +48,11 @@ class LibraryViewModel(
         val selectedIds: Set<Long>
     )
 
+    @OptIn(FlowPreview::class)
     private val filterParams = combine(
         _filterType,
         _sortBy,
-        _searchQuery,
+        _searchQuery.debounce(180L),
         _selectedTag,
         _selectedIds
     ) { filter, sort, query, tag, selected ->
@@ -84,14 +90,15 @@ class LibraryViewModel(
         }
 
         val tags = allItems.map { it.tag }.filter { it.isNotBlank() }.distinct().sorted()
+        val itemIds = allItems.mapTo(HashSet(allItems.size)) { it.id }
 
         LibraryUiState(
             filterType = params.filter,
             sortBy = params.sort,
-            searchQuery = params.query,
+            searchQuery = _searchQuery.value,
             selectedTag = params.tag,
             availableTags = tags,
-            selectedIds = params.selectedIds.filter { id -> allItems.any { it.id == id } }.toSet(),
+            selectedIds = params.selectedIds.filter { it in itemIds }.toSet(),
             items = sorted,
             totalCount = allItems.size,
             videoCount = allItems.count { it.mediaType == "VIDEO" },
@@ -104,11 +111,13 @@ class LibraryViewModel(
             audioSizeBytes = allItems.filter { it.mediaType == "AUDIO" }.sumOf { it.fileSizeBytes },
             isLoading = false
         )
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = LibraryUiState(isLoading = true)
-    )
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = LibraryUiState(isLoading = true)
+        )
 
     fun setFilter(type: String) {
         _filterType.value = type
@@ -166,6 +175,22 @@ class LibraryViewModel(
     fun clearAll() {
         viewModelScope.launch {
             libraryRepository.clearHistory()
+        }
+    }
+
+    fun importBackupJson(rawJson: String, onResult: (String) -> Unit) {
+        viewModelScope.launch {
+            val parsed = LibraryBackupManager.parseBackupJson(rawJson)
+            if (parsed.isFailure) {
+                onResult("Invalid backup JSON: ${parsed.exceptionOrNull()?.message ?: "parse error"}")
+                return@launch
+            }
+            val importRes = libraryRepository.importBackupEntries(parsed.getOrThrow())
+            if (importRes.isSuccess) {
+                onResult("Restored ${importRes.getOrThrow()} library item(s)")
+            } else {
+                onResult("Import failed: ${importRes.exceptionOrNull()?.message ?: "error"}")
+            }
         }
     }
 

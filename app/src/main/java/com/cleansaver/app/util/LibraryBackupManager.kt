@@ -18,11 +18,17 @@ data class LibraryBackupEntry(
     val sourceUrl: String,
     val isFavorite: Boolean,
     val tag: String,
-    val createdAtMs: Long
+    val createdAtMs: Long,
+    val title: String = ""
 )
 
 object LibraryBackupManager {
-    private val prettyJson = Json { prettyPrint = true }
+    private val prettyJson = Json {
+        prettyPrint = true
+        ignoreUnknownKeys = true
+        isLenient = true
+        coerceInputValues = true
+    }
 
     fun exportToJson(items: List<DownloadedMediaEntity>): String {
         val payload = items.map {
@@ -36,10 +42,20 @@ object LibraryBackupManager {
                 sourceUrl = it.sourceUrl,
                 isFavorite = it.isFavorite,
                 tag = it.tag,
-                createdAtMs = it.createdAtMs
+                createdAtMs = it.createdAtMs,
+                title = it.title
             )
         }
         return prettyJson.encodeToString(payload)
+    }
+
+    fun parseBackupJson(rawJson: String): Result<List<LibraryBackupEntry>> {
+        return try {
+            val entries = prettyJson.decodeFromString<List<LibraryBackupEntry>>(rawJson.trim())
+            Result.success(entries)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
     }
 
     fun shareBackupJson(context: Context, items: List<DownloadedMediaEntity>) {
@@ -52,4 +68,3 @@ object LibraryBackupManager {
         context.startActivity(Intent.createChooser(intent, "Export Stow Library JSON"))
     }
 }
-

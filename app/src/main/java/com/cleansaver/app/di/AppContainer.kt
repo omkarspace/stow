@@ -13,7 +13,9 @@ import com.cleansaver.app.data.extractor.MediaExtractorChain
 import com.cleansaver.app.data.extractor.MultiPlatformExtractor
 import com.cleansaver.app.data.local.CleanSaverDatabase
 import com.cleansaver.app.data.local.DownloadedMediaDao
+import com.cleansaver.app.data.local.MIGRATION_3_4
 import com.cleansaver.app.data.local.MediaStoreWriter
+import com.cleansaver.app.data.local.QueueTaskDao
 import com.cleansaver.app.data.repository.LibraryRepositoryImpl
 import com.cleansaver.app.data.repository.MediaRepositoryImpl
 import com.cleansaver.app.data.repository.RemoteConfigRepositoryImpl
@@ -82,11 +84,17 @@ class AppContainer(private val context: Context) {
             context.applicationContext,
             CleanSaverDatabase::class.java,
             "stow.db"
-        ).fallbackToDestructiveMigration().build()
+        )
+            .addMigrations(MIGRATION_3_4)
+            .build()
     }
 
     val downloadedMediaDao: DownloadedMediaDao by lazy {
         database.downloadedMediaDao()
+    }
+
+    val queueTaskDao: QueueTaskDao by lazy {
+        database.queueTaskDao()
     }
 
     val dataStore: DataStore<Preferences> by lazy {
@@ -139,7 +147,11 @@ class AppContainer(private val context: Context) {
 
     val downloadQueueManager: DownloadQueueManager by lazy {
         DownloadQueueManager(
+            context = context.applicationContext,
             ytDlpEngine = ytDlpEngine,
+            queueTaskDao = queueTaskDao,
+            userPrefsRepository = userPrefsRepository,
+            json = json,
             applicationScope = applicationScope
         )
     }

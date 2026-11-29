@@ -11,14 +11,23 @@
 -keepclasseswithmembers class * {
     kotlinx.serialization.KSerializer serializer(...);
 }
--keep,allowobfuscation,allowshrinking class * {
-    <init>(...);
-}
 -keepclassmembers class com.cleansaver.app.data.remote.dto.** {
     <fields>;
     <methods>;
 }
 -keepclassmembers class com.cleansaver.app.domain.model.** {
+    <fields>;
+    <methods>;
+}
+-keepclassmembers class com.cleansaver.app.util.LibraryBackupEntry {
+    <fields>;
+    <methods>;
+}
+-keepclassmembers class com.cleansaver.app.util.LibraryBackupPayload {
+    <fields>;
+    <methods>;
+}
+-keepclassmembers class com.cleansaver.app.util.GitHubReleaseDto {
     <fields>;
     <methods>;
 }

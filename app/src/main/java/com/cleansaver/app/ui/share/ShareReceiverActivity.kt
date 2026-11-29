@@ -105,8 +105,8 @@ fun ShareReceiverSheet(
         val info = (state as ShareSheetUiState.FormatPickerReady).mediaInfo
         FormatPickerBottomSheet(
             mediaInfo = info,
-            onDownload = { format, subs, thumb ->
-                viewModel.enqueueFormat(info, format, subs, thumb)
+            onDownload = { format, subs, thumb, incognito ->
+                viewModel.enqueueFormat(info, format, subs, thumb, incognito)
             },
             onDismiss = onDismiss
         )

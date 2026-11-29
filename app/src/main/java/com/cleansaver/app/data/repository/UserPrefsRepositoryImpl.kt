@@ -4,6 +4,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.cleansaver.app.domain.repository.UserPrefsRepository
 import kotlinx.coroutines.flow.Flow
@@ -15,6 +16,8 @@ class UserPrefsRepositoryImpl(
 
     companion object {
         val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
+        val KEY_AMOLED_DARK = booleanPreferencesKey("amoled_dark")
+        val KEY_DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
         val KEY_CLIPBOARD_AUTODETECT = booleanPreferencesKey("clipboard_autodetect")
         val KEY_FAIR_USE_ACCEPTED = booleanPreferencesKey("fair_use_accepted")
         val KEY_INSTANT_SHARE_SAVE = booleanPreferencesKey("instant_share_save")
@@ -23,9 +26,21 @@ class UserPrefsRepositoryImpl(
         val KEY_QUALITY_PREF = stringPreferencesKey("quality_preference")
         val KEY_FILE_NAMING = stringPreferencesKey("file_naming_pattern")
         val KEY_CUSTOM_ALBUM = stringPreferencesKey("custom_album_name")
+        val KEY_YTDLP_CHANNEL = stringPreferencesKey("ytdlp_channel")
+        val KEY_INCOGNITO_MODE = booleanPreferencesKey("incognito_mode")
+        val KEY_SPONSORBLOCK = booleanPreferencesKey("sponsorblock_enabled")
+        val KEY_SUBTITLE_LANG = stringPreferencesKey("subtitle_lang")
+        val KEY_INCLUDE_AUTO_SUBS = booleanPreferencesKey("include_auto_subs")
+        val KEY_CONCURRENT_DOWNLOADS = intPreferencesKey("concurrent_downloads")
+        val KEY_USE_ARIA2C = booleanPreferencesKey("use_aria2c")
+        val KEY_COOKIES_ENABLED = booleanPreferencesKey("cookies_enabled")
+
+        private val ILLEGAL_FS_CHARS = Regex("""[\\/:*?"<>|\r\n]""")
     }
 
     override val themeMode: Flow<String> = dataStore.data.map { it[KEY_THEME_MODE] ?: "SYSTEM" }
+    override val amoledDark: Flow<Boolean> = dataStore.data.map { it[KEY_AMOLED_DARK] ?: false }
+    override val dynamicColor: Flow<Boolean> = dataStore.data.map { it[KEY_DYNAMIC_COLOR] ?: false }
     override val clipboardAutoDetect: Flow<Boolean> = dataStore.data.map { it[KEY_CLIPBOARD_AUTODETECT] ?: false }
     override val fairUseAccepted: Flow<Boolean> = dataStore.data.map { it[KEY_FAIR_USE_ACCEPTED] ?: false }
     override val instantShareSave: Flow<Boolean> = dataStore.data.map { it[KEY_INSTANT_SHARE_SAVE] ?: false }
@@ -34,9 +49,25 @@ class UserPrefsRepositoryImpl(
     override val qualityPreference: Flow<String> = dataStore.data.map { it[KEY_QUALITY_PREF] ?: "BEST" }
     override val fileNamingPattern: Flow<String> = dataStore.data.map { it[KEY_FILE_NAMING] ?: "DEFAULT" }
     override val customAlbumName: Flow<String> = dataStore.data.map { it[KEY_CUSTOM_ALBUM] ?: "Stow" }
+    override val ytDlpChannel: Flow<String> = dataStore.data.map { it[KEY_YTDLP_CHANNEL] ?: "STABLE" }
+    override val incognitoMode: Flow<Boolean> = dataStore.data.map { it[KEY_INCOGNITO_MODE] ?: false }
+    override val sponsorBlockEnabled: Flow<Boolean> = dataStore.data.map { it[KEY_SPONSORBLOCK] ?: false }
+    override val subtitleLang: Flow<String> = dataStore.data.map { it[KEY_SUBTITLE_LANG] ?: "en" }
+    override val includeAutoSubtitles: Flow<Boolean> = dataStore.data.map { it[KEY_INCLUDE_AUTO_SUBS] ?: true }
+    override val concurrentDownloads: Flow<Int> = dataStore.data.map { (it[KEY_CONCURRENT_DOWNLOADS] ?: 2).coerceIn(1, 4) }
+    override val useAria2c: Flow<Boolean> = dataStore.data.map { it[KEY_USE_ARIA2C] ?: true }
+    override val cookiesEnabled: Flow<Boolean> = dataStore.data.map { it[KEY_COOKIES_ENABLED] ?: false }
 
     override suspend fun setThemeMode(mode: String) {
         dataStore.edit { it[KEY_THEME_MODE] = mode }
+    }
+
+    override suspend fun setAmoledDark(enabled: Boolean) {
+        dataStore.edit { it[KEY_AMOLED_DARK] = enabled }
+    }
+
+    override suspend fun setDynamicColor(enabled: Boolean) {
+        dataStore.edit { it[KEY_DYNAMIC_COLOR] = enabled }
     }
 
     override suspend fun setClipboardAutoDetect(enabled: Boolean) {
@@ -68,7 +99,39 @@ class UserPrefsRepositoryImpl(
     }
 
     override suspend fun setCustomAlbumName(albumName: String) {
-        val sanitized = albumName.trim().replace(Regex("[^A-Za-z0-9 _-]"), "").ifBlank { "Stow" }
+        val sanitized = albumName.trim().replace(ILLEGAL_FS_CHARS, "").take(48).ifBlank { "Stow" }
         dataStore.edit { it[KEY_CUSTOM_ALBUM] = sanitized }
+    }
+
+    override suspend fun setYtDlpChannel(channel: String) {
+        dataStore.edit { it[KEY_YTDLP_CHANNEL] = channel }
+    }
+
+    override suspend fun setIncognitoMode(enabled: Boolean) {
+        dataStore.edit { it[KEY_INCOGNITO_MODE] = enabled }
+    }
+
+    override suspend fun setSponsorBlockEnabled(enabled: Boolean) {
+        dataStore.edit { it[KEY_SPONSORBLOCK] = enabled }
+    }
+
+    override suspend fun setSubtitleLang(lang: String) {
+        dataStore.edit { it[KEY_SUBTITLE_LANG] = lang.trim().ifBlank { "en" } }
+    }
+
+    override suspend fun setIncludeAutoSubtitles(enabled: Boolean) {
+        dataStore.edit { it[KEY_INCLUDE_AUTO_SUBS] = enabled }
+    }
+
+    override suspend fun setConcurrentDownloads(count: Int) {
+        dataStore.edit { it[KEY_CONCURRENT_DOWNLOADS] = count.coerceIn(1, 4) }
+    }
+
+    override suspend fun setUseAria2c(enabled: Boolean) {
+        dataStore.edit { it[KEY_USE_ARIA2C] = enabled }
+    }
+
+    override suspend fun setCookiesEnabled(enabled: Boolean) {
+        dataStore.edit { it[KEY_COOKIES_ENABLED] = enabled }
     }
 }

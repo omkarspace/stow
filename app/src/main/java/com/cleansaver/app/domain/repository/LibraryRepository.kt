@@ -1,6 +1,7 @@
 package com.cleansaver.app.domain.repository
 
 import com.cleansaver.app.data.local.DownloadedMediaEntity
+import com.cleansaver.app.util.LibraryBackupEntry
 import kotlinx.coroutines.flow.Flow
 
 interface LibraryRepository {
@@ -12,4 +13,5 @@ interface LibraryRepository {
     suspend fun setTag(id: Long, tag: String)
     suspend fun clearHistory(): Result<Unit>
     suspend fun pruneDeletedEntries()
+    suspend fun importBackupEntries(entries: List<LibraryBackupEntry>): Result<Int>
 }

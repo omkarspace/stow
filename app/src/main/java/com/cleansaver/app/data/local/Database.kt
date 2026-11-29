@@ -10,6 +10,8 @@ import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 @Entity(
@@ -33,6 +35,22 @@ data class DownloadedMediaEntity(
     @ColumnInfo(name = "platform") val platform: String = "INSTAGRAM",
     @ColumnInfo(name = "is_favorite") val isFavorite: Boolean = false,
     @ColumnInfo(name = "tag") val tag: String = ""
+)
+
+@Entity(tableName = "queue_tasks")
+data class QueueTaskEntity(
+    @PrimaryKey val id: String,
+    @ColumnInfo(name = "media_info_json") val mediaInfoJson: String,
+    @ColumnInfo(name = "format_json") val formatJson: String,
+    @ColumnInfo(name = "embed_subtitles") val embedSubtitles: Boolean,
+    @ColumnInfo(name = "embed_thumbnail") val embedThumbnail: Boolean,
+    @ColumnInfo(name = "incognito") val incognito: Boolean = false,
+    @ColumnInfo(name = "status") val status: String,
+    @ColumnInfo(name = "percent") val percent: Int = 0,
+    @ColumnInfo(name = "saved_uri") val savedUri: String? = null,
+    @ColumnInfo(name = "saved_file_name") val savedFileName: String? = null,
+    @ColumnInfo(name = "error_message") val errorMessage: String? = null,
+    @ColumnInfo(name = "created_at_ms") val createdAtMs: Long = System.currentTimeMillis()
 )
 
 @Dao
@@ -65,7 +83,50 @@ interface DownloadedMediaDao {
     suspend fun clearAll()
 }
 
-@Database(entities = [DownloadedMediaEntity::class], version = 3, exportSchema = false)
+@Dao
+interface QueueTaskDao {
+    @Query("SELECT * FROM queue_tasks ORDER BY created_at_ms DESC")
+    suspend fun getAll(): List<QueueTaskEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(entity: QueueTaskEntity)
+
+    @Query("DELETE FROM queue_tasks WHERE id = :id")
+    suspend fun deleteById(id: String)
+
+    @Query("DELETE FROM queue_tasks WHERE status NOT IN ('QUEUED', 'DOWNLOADING', 'WAITING_WIFI')")
+    suspend fun clearFinished()
+}
+
+val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS queue_tasks (
+                id TEXT NOT NULL PRIMARY KEY,
+                media_info_json TEXT NOT NULL,
+                format_json TEXT NOT NULL,
+                embed_subtitles INTEGER NOT NULL,
+                embed_thumbnail INTEGER NOT NULL,
+                incognito INTEGER NOT NULL DEFAULT 0,
+                status TEXT NOT NULL,
+                percent INTEGER NOT NULL DEFAULT 0,
+                saved_uri TEXT,
+                saved_file_name TEXT,
+                error_message TEXT,
+                created_at_ms INTEGER NOT NULL DEFAULT 0
+            )
+            """.trimIndent()
+        )
+    }
+}
+
+@Database(
+    entities = [DownloadedMediaEntity::class, QueueTaskEntity::class],
+    version = 4,
+    exportSchema = false
+)
 abstract class CleanSaverDatabase : RoomDatabase() {
     abstract fun downloadedMediaDao(): DownloadedMediaDao
+    abstract fun queueTaskDao(): QueueTaskDao
 }

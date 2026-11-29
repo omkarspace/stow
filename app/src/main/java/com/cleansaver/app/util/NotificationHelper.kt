@@ -1,5 +1,6 @@
 package com.cleansaver.app.util
 
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -11,12 +12,22 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.work.ForegroundInfo
 import com.cleansaver.app.R
+import com.cleansaver.app.ui.home.MainActivity
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.abs
 
 object NotificationHelper {
 
     const val CHANNEL_ID = "stow_downloads"
     const val NOTIFICATION_ID = 1001
+    const val SERVICE_NOTIFICATION_ID = 1000
     const val COMPLETE_NOTIFICATION_ID = 1002
+
+    private val lastProgressTime = ConcurrentHashMap<String, Long>()
+    private val lastProgressPct = ConcurrentHashMap<String, Int>()
+
+    private fun progressIdFor(taskId: String): Int = 2000 + (abs(taskId.hashCode()) % 10000)
+    private fun completeIdFor(taskId: String): Int = 12000 + (abs(taskId.hashCode()) % 10000)
 
     fun createNotificationChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -29,6 +40,33 @@ object NotificationHelper {
             val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
             notificationManager?.createNotificationChannel(channel)
         }
+    }
+
+    fun buildServiceNotification(context: Context, activeCount: Int): Notification {
+        createNotificationChannel(context)
+        val openAppIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val contentPending = PendingIntent.getActivity(
+            context,
+            100,
+            openAppIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val text = if (activeCount <= 1) {
+            "Downloading media in background…"
+        } else {
+            "Downloading $activeCount items in background…"
+        }
+        return NotificationCompat.Builder(context, CHANNEL_ID)
+            .setContentTitle("Stow")
+            .setContentText(text)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentIntent(contentPending)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .build()
     }
 
     fun createForegroundInfo(context: Context, progressText: String): ForegroundInfo {
@@ -53,29 +91,65 @@ object NotificationHelper {
         }
     }
 
-    fun notifyProgress(context: Context, fileName: String, percent: Int) {
+    fun notifyTaskProgress(
+        context: Context,
+        taskId: String,
+        fileName: String,
+        percent: Int,
+        speed: String = ""
+    ) {
         try {
+            val now = System.currentTimeMillis()
+            val prevTime = lastProgressTime[taskId] ?: 0L
+            val prevPct = lastProgressPct[taskId] ?: -10
+            val clamped = percent.coerceIn(0, 100)
+            // Throttle notifications to at most every 500ms or 5% step so Android never drops updates
+            if (clamped < 100 && (now - prevTime < 500L) && abs(clamped - prevPct) < 5) {
+                return
+            }
+            lastProgressTime[taskId] = now
+            lastProgressPct[taskId] = clamped
+
             createNotificationChannel(context)
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+            val detail = buildString {
+                append(fileName)
+                append(" · ")
+                append(clamped)
+                append("%")
+                if (speed.isNotBlank()) {
+                    append(" · ")
+                    append(speed)
+                }
+            }
             val notification = NotificationCompat.Builder(context, CHANNEL_ID)
                 .setContentTitle("Stowing media")
-                .setContentText("$fileName · $percent%")
+                .setContentText(detail)
                 .setSmallIcon(R.drawable.ic_notification)
-                .setProgress(100, percent.coerceIn(0, 100), percent <= 0)
+                .setProgress(100, clamped, clamped <= 0)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setPriority(NotificationCompat.PRIORITY_LOW)
                 .build()
-            nm.notify(NOTIFICATION_ID, notification)
+            nm.notify(progressIdFor(taskId), notification)
         } catch (_: Exception) {}
     }
 
-    fun notifyCompleted(context: Context, fileName: String, mediaStoreUri: String, mimeType: String) {
+    fun notifyTaskCompleted(
+        context: Context,
+        taskId: String,
+        fileName: String,
+        mediaStoreUri: String,
+        mimeType: String
+    ) {
         try {
+            lastProgressTime.remove(taskId)
+            lastProgressPct.remove(taskId)
             createNotificationChannel(context)
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-            nm.cancel(NOTIFICATION_ID)
+            nm.cancel(progressIdFor(taskId))
 
+            val reqBase = completeIdFor(taskId)
             val uri = Uri.parse(mediaStoreUri)
             val openIntent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(uri, mimeType)
@@ -83,7 +157,7 @@ object NotificationHelper {
             }
             val openPending = PendingIntent.getActivity(
                 context,
-                201,
+                reqBase,
                 openIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
@@ -99,7 +173,7 @@ object NotificationHelper {
 
             val sharePending = PendingIntent.getActivity(
                 context,
-                202,
+                reqBase + 1,
                 shareIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
@@ -115,14 +189,28 @@ object NotificationHelper {
                 .setPriority(NotificationCompat.PRIORITY_LOW)
                 .build()
 
-            nm.notify(COMPLETE_NOTIFICATION_ID, notification)
+            nm.notify(reqBase, notification)
         } catch (_: Exception) {}
     }
 
-    fun cancelProgress(context: Context) {
+    fun cancelTaskProgress(context: Context, taskId: String) {
         try {
+            lastProgressTime.remove(taskId)
+            lastProgressPct.remove(taskId)
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-            nm?.cancel(NOTIFICATION_ID)
+            nm?.cancel(progressIdFor(taskId))
         } catch (_: Exception) {}
+    }
+
+    fun notifyProgress(context: Context, fileName: String, percent: Int) {
+        notifyTaskProgress(context, "legacy", fileName, percent)
+    }
+
+    fun notifyCompleted(context: Context, fileName: String, mediaStoreUri: String, mimeType: String) {
+        notifyTaskCompleted(context, "legacy_${fileName.hashCode()}", fileName, mediaStoreUri, mimeType)
+    }
+
+    fun cancelProgress(context: Context) {
+        cancelTaskProgress(context, "legacy")
     }
 }

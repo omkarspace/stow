@@ -63,7 +63,7 @@ import com.cleansaver.app.ui.theme.StowPineMuted
 @Composable
 fun FormatPickerBottomSheet(
     mediaInfo: StowMediaInfo,
-    onDownload: (format: StowFormatOption, embedSubtitles: Boolean, embedThumbnail: Boolean) -> Unit,
+    onDownload: (format: StowFormatOption, embedSubtitles: Boolean, embedThumbnail: Boolean, incognito: Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -75,6 +75,7 @@ fun FormatPickerBottomSheet(
     }
     var embedSubtitles by remember { mutableStateOf(false) }
     var embedThumbnail by remember { mutableStateOf(true) }
+    var incognito by remember { mutableStateOf(false) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -291,6 +292,14 @@ fun FormatPickerBottomSheet(
                         embedThumbnail = !embedThumbnail
                     }
                 )
+                TogglePill(
+                    label = "Incognito",
+                    checked = incognito,
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        incognito = !incognito
+                    }
+                )
             }
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -299,7 +308,7 @@ fun FormatPickerBottomSheet(
                 onClick = {
                     val fmt = selectedFormat ?: return@Button
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onDownload(fmt, embedSubtitles, embedThumbnail)
+                    onDownload(fmt, embedSubtitles, embedThumbnail, incognito)
                 },
                 enabled = selectedFormat != null,
                 modifier = Modifier

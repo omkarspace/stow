@@ -134,10 +134,6 @@ fun LibraryScreen(
     }
     val inSelectionMode = state.selectedIds.isNotEmpty()
 
-    LaunchedEffect(Unit) {
-        viewModel.pruneStaleEntries()
-    }
-
     fun deleteWithUndo(item: DownloadedMediaEntity) {
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
         pendingDeleteIds = pendingDeleteIds + item.id

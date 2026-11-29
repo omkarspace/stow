@@ -92,13 +92,15 @@ class ShareReceiverViewModel(
         mediaInfo: StowMediaInfo,
         format: StowFormatOption,
         embedSubtitles: Boolean,
-        embedThumbnail: Boolean
+        embedThumbnail: Boolean,
+        incognito: Boolean = false
     ) {
         downloadQueueManager.enqueue(
             mediaInfo = mediaInfo,
             format = format,
             embedSubtitles = embedSubtitles,
-            embedThumbnail = embedThumbnail
+            embedThumbnail = embedThumbnail,
+            incognito = incognito
         )
         _uiState.value = ShareSheetUiState.Enqueued(mediaInfo.title)
     }

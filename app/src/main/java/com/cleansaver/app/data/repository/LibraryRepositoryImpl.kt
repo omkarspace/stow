@@ -5,6 +5,7 @@ import android.net.Uri
 import com.cleansaver.app.data.local.DownloadedMediaDao
 import com.cleansaver.app.data.local.DownloadedMediaEntity
 import com.cleansaver.app.domain.repository.LibraryRepository
+import com.cleansaver.app.util.LibraryBackupEntry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -73,6 +74,7 @@ class LibraryRepositoryImpl(
     override suspend fun pruneDeletedEntries() = withContext(Dispatchers.IO) {
         try {
             val allItems = downloadedMediaDao.observeAll().first()
+            val toDeleteIds = mutableListOf<Long>()
             for (item in allItems) {
                 if (item.mediaStoreUri.isBlank()) continue
                 val exists = try {
@@ -82,9 +84,49 @@ class LibraryRepositoryImpl(
                     false
                 }
                 if (!exists) {
-                    downloadedMediaDao.deleteById(item.id)
+                    toDeleteIds.add(item.id)
                 }
             }
+            if (toDeleteIds.isNotEmpty()) {
+                downloadedMediaDao.deleteByIds(toDeleteIds)
+            }
         } catch (_: Exception) {}
+    }
+
+    override suspend fun importBackupEntries(entries: List<LibraryBackupEntry>): Result<Int> = withContext(Dispatchers.IO) {
+        try {
+            var restoredCount = 0
+            for (entry in entries) {
+                val existing = downloadedMediaDao.findExisting(entry.shortcode, 0)
+                if (existing != null) {
+                    if (entry.isFavorite) downloadedMediaDao.setFavorite(existing.id, true)
+                    if (entry.tag.isNotBlank()) downloadedMediaDao.setTag(existing.id, entry.tag)
+                    restoredCount++
+                } else {
+                    downloadedMediaDao.upsert(
+                        DownloadedMediaEntity(
+                            shortcode = entry.shortcode,
+                            slideIndex = 0,
+                            mediaType = entry.mediaType.ifBlank { "VIDEO" },
+                            mediaStoreUri = "",
+                            fileName = entry.fileName,
+                            fileSizeBytes = 0L,
+                            sourceUrl = entry.sourceUrl,
+                            createdAtMs = entry.createdAtMs,
+                            title = entry.title.ifBlank { entry.fileName },
+                            caption = entry.caption,
+                            creatorHandle = entry.creatorHandle,
+                            platform = entry.platform.ifBlank { "WEB" },
+                            isFavorite = entry.isFavorite,
+                            tag = entry.tag
+                        )
+                    )
+                    restoredCount++
+                }
+            }
+            Result.success(restoredCount)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
     }
 }

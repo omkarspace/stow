@@ -1,7 +1,10 @@
 package com.cleansaver.app.ui.settings
 
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -103,7 +106,7 @@ fun SettingsScreen(
             Text("Appearance", style = MaterialTheme.typography.titleLarge, color = StowInkOnDark)
             Spacer(modifier = Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("SYSTEM" to "SWISS", "LIGHT" to "LIGHT", "DARK" to "DARK").forEach { (mode, label) ->
+                listOf("SYSTEM" to "SYSTEM", "LIGHT" to "LIGHT", "DARK" to "DARK").forEach { (mode, label) ->
                     FilterChip(
                         selected = state.themeMode == mode,
                         onClick = { viewModel.setThemeMode(mode) },
@@ -117,6 +120,25 @@ fun SettingsScreen(
                         )
                     )
                 }
+            }
+
+            HorizontalDivider(modifier = Modifier.padding(vertical = 14.dp), color = StowPineMuted)
+
+            SettingsToggleRow(
+                title = "AMOLED pitch black",
+                subtitle = "Pure #000000 background in dark mode",
+                checked = state.amoledDark,
+                onCheckedChange = { viewModel.setAmoledDark(it) }
+            )
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                HorizontalDivider(modifier = Modifier.padding(vertical = 14.dp), color = StowPineMuted)
+                SettingsToggleRow(
+                    title = "Dynamic color (Material You)",
+                    subtitle = "Match system wallpaper palette on Android 12+",
+                    checked = state.dynamicColor,
+                    onCheckedChange = { viewModel.setDynamicColor(it) }
+                )
             }
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 14.dp), color = StowPineMuted)
@@ -218,21 +240,133 @@ fun SettingsScreen(
                     Text("SAVE", style = MaterialTheme.typography.labelSmall)
                 }
             }
+
+            HorizontalDivider(modifier = Modifier.padding(vertical = 14.dp), color = StowPineMuted)
+
+            Text("Concurrent downloads", style = MaterialTheme.typography.bodySmall, color = StowInkMutedOnDark)
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(1, 2, 3, 4).forEach { count ->
+                    FilterChip(
+                        selected = state.concurrentDownloads == count,
+                        onClick = { viewModel.setConcurrentDownloads(count) },
+                        label = { Text("$count", style = MaterialTheme.typography.labelSmall) },
+                        shape = RoundedCornerShape(10.dp),
+                        colors = chipColors,
+                        border = FilterChipDefaults.filterChipBorder(enabled = true, selected = state.concurrentDownloads == count, borderColor = StowPineMuted)
+                    )
+                }
+            }
+
+            HorizontalDivider(modifier = Modifier.padding(vertical = 14.dp), color = StowPineMuted)
+
+            SettingsToggleRow(
+                title = "Turbo Aria2c (non-YouTube)",
+                subtitle = "Multi-connection acceleration on supported sites (auto-disabled on YouTube)",
+                checked = state.useAria2c,
+                onCheckedChange = { viewModel.setUseAria2c(it) }
+            )
+
+            HorizontalDivider(modifier = Modifier.padding(vertical = 14.dp), color = StowPineMuted)
+
+            SettingsToggleRow(
+                title = "SponsorBlock",
+                subtitle = "Automatically remove sponsor segments & embed chapters",
+                checked = state.sponsorBlockEnabled,
+                onCheckedChange = { viewModel.setSponsorBlockEnabled(it) }
+            )
+
+            HorizontalDivider(modifier = Modifier.padding(vertical = 14.dp), color = StowPineMuted)
+
+            Text("Subtitle language", style = MaterialTheme.typography.bodySmall, color = StowInkMutedOnDark)
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("en" to "EN", "hi" to "HI", "es" to "ES", "all" to "ALL").forEach { (lang, label) ->
+                    FilterChip(
+                        selected = state.subtitleLang == lang,
+                        onClick = { viewModel.setSubtitleLang(lang) },
+                        label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+                        shape = RoundedCornerShape(10.dp),
+                        colors = chipColors,
+                        border = FilterChipDefaults.filterChipBorder(enabled = true, selected = state.subtitleLang == lang, borderColor = StowPineMuted)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            SettingsToggleRow(
+                title = "Include auto-generated captions",
+                subtitle = "Fall back to auto-captions when manual subtitles aren't available",
+                checked = state.includeAutoSubtitles,
+                onCheckedChange = { viewModel.setIncludeAutoSubtitles(it) }
+            )
         }
 
-        // Block 3: Privacy & Biometric Vault
+        // Block 3: Privacy, Vault & Local Cookies
         StowDarkBlock {
             SettingsToggleRow(
+                title = "Incognito mode",
+                subtitle = "Save files to Gallery without logging them in Stow Library",
+                checked = state.incognitoMode,
+                onCheckedChange = { viewModel.setIncognitoMode(it) }
+            )
+
+            HorizontalDivider(modifier = Modifier.padding(vertical = 14.dp), color = StowPineMuted)
+
+            SettingsToggleRow(
                 title = "Biometric vault lock",
-                subtitle = "Require fingerprint, face, or PIN to open Library",
+                subtitle = "Require fingerprint, face, or PIN to open Library (auto-locks in background)",
                 checked = state.vaultLockEnabled,
                 onCheckedChange = { viewModel.setVaultLockEnabled(it) }
             )
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 14.dp), color = StowPineMuted)
 
+            SettingsToggleRow(
+                title = "Use local cookies.txt",
+                subtitle = if (state.hasCookies) "Cookies stored locally on-device (burner account recommended)" else "Optional: fixes YouTube bot checks, age-restricted & Instagram login walls",
+                checked = state.cookiesEnabled,
+                onCheckedChange = { viewModel.setCookiesEnabled(it) }
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = {
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        val clip = cm?.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
+                        if (clip.isBlank()) {
+                            scope.launch { snackbarHostState.showSnackbar("Copy Netscape cookies.txt to clipboard first") }
+                        } else if (viewModel.saveCookiesFromText(clip)) {
+                            scope.launch { snackbarHostState.showSnackbar("Saved local cookies.txt (on-device only)") }
+                        } else {
+                            scope.launch { snackbarHostState.showSnackbar("Could not save cookies") }
+                        }
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, StowPineMuted),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("PASTE COOKIES", style = MaterialTheme.typography.labelSmall, color = StowLavender)
+                }
+                if (state.hasCookies) {
+                    OutlinedButton(
+                        onClick = {
+                            viewModel.clearCookies()
+                            scope.launch { snackbarHostState.showSnackbar("Deleted all local cookies") }
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, StowPineMuted)
+                    ) {
+                        Text("DELETE", style = MaterialTheme.typography.labelSmall, color = ErrorRedDark)
+                    }
+                }
+            }
+
+            HorizontalDivider(modifier = Modifier.padding(vertical = 14.dp), color = StowPineMuted)
+
             Text(
-                text = "Stow runs 100% on-device using yt-dlp + FFmpeg with zero ads, zero logins, and zero analytics.",
+                text = "Stow runs 100% on-device using yt-dlp + FFmpeg with zero ads, zero logins, and zero trackers.",
                 style = MaterialTheme.typography.bodySmall,
                 color = StowInkMutedOnDark
             )
@@ -240,7 +374,34 @@ fun SettingsScreen(
 
         // Block 4: Engine, Updates & Data
         StowDarkBlock {
-            Text("Engine & maintenance", style = MaterialTheme.typography.titleLarge, color = StowInkOnDark)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Engine & maintenance", style = MaterialTheme.typography.titleLarge, color = StowInkOnDark)
+                Text(
+                    text = "yt-dlp ${state.ytDlpVersion}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = StowLavender
+                )
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Text("yt-dlp update channel (use Nightly for fast YouTube fixes)", style = MaterialTheme.typography.bodySmall, color = StowInkMutedOnDark)
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("STABLE" to "STABLE", "NIGHTLY" to "NIGHTLY", "MASTER" to "MASTER").forEach { (ch, label) ->
+                    FilterChip(
+                        selected = state.ytDlpChannel == ch,
+                        onClick = { viewModel.setYtDlpChannel(ch) },
+                        label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+                        shape = RoundedCornerShape(10.dp),
+                        colors = chipColors,
+                        border = FilterChipDefaults.filterChipBorder(enabled = true, selected = state.ytDlpChannel == ch, borderColor = StowPineMuted)
+                    )
+                }
+            }
             Spacer(modifier = Modifier.height(12.dp))
 
             // Primary 1-Tap yt-dlp Engine Update Button
@@ -376,19 +537,34 @@ fun SettingsScreen(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Export library backup", style = MaterialTheme.typography.titleMedium, color = StowInkOnDark)
-                    Text("Share favorites, tags & metadata as JSON", style = MaterialTheme.typography.bodySmall, color = StowInkMutedOnDark)
+                    Text("Library backup (JSON)", style = MaterialTheme.typography.titleMedium, color = StowInkOnDark)
+                    Text("Export or restore favorites, tags & metadata", style = MaterialTheme.typography.bodySmall, color = StowInkMutedOnDark)
                 }
-                TextButton(onClick = {
-                    if (libraryState.items.isEmpty()) {
-                        scope.launch { snackbarHostState.showSnackbar("Library is empty") }
-                    } else {
-                        LibraryBackupManager.shareBackupJson(context, libraryState.items)
+                Row {
+                    TextButton(onClick = {
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        val clip = cm?.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
+                        if (clip.isBlank()) {
+                            scope.launch { snackbarHostState.showSnackbar("Copy backup JSON to clipboard first") }
+                        } else {
+                            libraryViewModel.importBackupJson(clip) { msg ->
+                                scope.launch { snackbarHostState.showSnackbar(msg) }
+                            }
+                        }
+                    }) {
+                        Text("IMPORT", color = StowInkOnDark, style = MaterialTheme.typography.labelSmall)
                     }
-                }) {
-                    Icon(Icons.Default.FileDownload, contentDescription = null, tint = StowLavender, modifier = Modifier.size(15.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("EXPORT", color = StowLavender, style = MaterialTheme.typography.labelSmall)
+                    TextButton(onClick = {
+                        if (libraryState.items.isEmpty()) {
+                            scope.launch { snackbarHostState.showSnackbar("Library is empty") }
+                        } else {
+                            LibraryBackupManager.shareBackupJson(context, libraryState.items)
+                        }
+                    }) {
+                        Icon(Icons.Default.FileDownload, contentDescription = null, tint = StowLavender, modifier = Modifier.size(15.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("EXPORT", color = StowLavender, style = MaterialTheme.typography.labelSmall)
+                    }
                 }
             }
 

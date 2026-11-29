@@ -809,8 +809,8 @@ fun HomeScreen(
     state.pendingMediaInfo?.let { info ->
         FormatPickerBottomSheet(
             mediaInfo = info,
-            onDownload = { format, subs, thumb ->
-                viewModel.enqueueDownload(info, format, subs, thumb)
+            onDownload = { format, subs, thumb, incognito ->
+                viewModel.enqueueDownload(info, format, subs, thumb, incognito)
             },
             onDismiss = { viewModel.dismissFormatSheet() }
         )
@@ -891,13 +891,17 @@ private fun detectPlatformLabel(raw: String): String? {
 
 internal fun formatAppError(err: AppError): String = when (err) {
     is AppError.InvalidUrl -> "Enter a valid http:// or https:// media link from any supported site."
-    is AppError.StoriesNotSupported -> "Instagram Stories are private/ephemeral and not supported."
-    is AppError.PrivateAccountNotSupported -> "Media from private accounts cannot be accessed."
-    is AppError.PostNotFound -> "Post was not found or has been removed."
-    is AppError.NetworkRateLimited -> "Rate-limited by platform. Try again in a moment."
-    is AppError.ParserOutdated -> "Could not parse this link. Try updating yt-dlp in Settings."
+    is AppError.StoriesNotSupported -> "Stories require login cookies. Import cookies.txt in Settings to access them."
+    is AppError.PrivateAccountNotSupported -> "This media is private. If you have access, import cookies.txt in Settings."
+    is AppError.PostNotFound -> "Media not found or has been removed."
+    is AppError.NetworkRateLimited -> "Rate-limited by the platform. Wait a moment, switch networks, or import cookies.txt in Settings."
+    is AppError.ParserOutdated -> "Could not parse this link. Try updating yt-dlp (Nightly channel) in Settings."
     is AppError.NoInternet -> "No internet connection. Check your network and try again."
     is AppError.WifiOnlyBlocked -> "Wi-Fi Only mode is enabled. Connect to Wi-Fi or turn it off in Settings."
+    is AppError.YouTubeBotCheck -> "YouTube requested verification. Fix: switch yt-dlp to Nightly in Settings & update, or import burner-account cookies.txt."
+    is AppError.CookiesRequired -> "This link requires sign-in (age-restricted or login-gated). Import cookies.txt in Settings using a burner account."
+    is AppError.InsufficientStorage -> "Not enough free storage (need at least 50 MB). Free up space and retry."
+    is AppError.EngineNotReady -> "yt-dlp engine is still preparing. Please try again in a few seconds."
     is AppError.StorageError -> "Storage error: ${err.reason}"
     is AppError.Unknown -> err.message
 }
@@ -907,5 +911,7 @@ internal fun formatBytes(bytes: Long): String {
     val kb = bytes / 1024.0
     if (kb < 1024.0) return String.format("%.0f KB", kb)
     val mb = kb / 1024.0
-    return String.format("%.1f MB", mb)
+    if (mb < 1024.0) return String.format("%.1f MB", mb)
+    val gb = mb / 1024.0
+    return String.format("%.2f GB", gb)
 }

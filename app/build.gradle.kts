@@ -14,10 +14,16 @@ android {
         applicationId = "com.cleansaver.app"
         minSdk = 29
         targetSdk = 35
-        versionCode = 6
-        versionName = "3.1.0"
+        versionCode = 7
+        versionName = "3.2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    // Privacy & IzzyOnDroid/F-Droid compliance: strip Google-encrypted dependency metadata blob
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
     }
 
     signingConfigs {
@@ -36,8 +42,8 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
-            isShrinkResources = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -52,6 +58,19 @@ android {
             reset()
             include("arm64-v8a", "armeabi-v7a", "x86_64")
             isUniversalApk = false
+        }
+    }
+
+    // Obtainium-friendly & IzzyOnDroid-friendly per-ABI APK filenames (e.g. stow-v3.2.0-arm64-v8a.apk)
+    applicationVariants.all {
+        val verName = versionName
+        outputs.all {
+            val apkOutput = this as? com.android.build.gradle.internal.api.BaseVariantOutputImpl
+            val abi = apkOutput?.filters?.firstOrNull { it.filterType == "ABI" }?.identifier
+            if (apkOutput != null && !abi.isNullOrBlank()) {
+                val suffix = if (buildType.name == "release") "" else "-${buildType.name}"
+                apkOutput.outputFileName = "stow-v$verName-$abi$suffix.apk"
+            }
         }
     }
 
@@ -86,7 +105,6 @@ dependencies {
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
-    implementation(libs.androidx.compose.ui.text.google.fonts)
     implementation(libs.androidx.core.splashscreen)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.material.icons)

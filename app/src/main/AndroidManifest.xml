@@ -50,6 +50,12 @@
             android:foregroundServiceType="dataSync"
             tools:node="merge" />
 
+        <!-- Stow Download Foreground Service (keeps yt-dlp downloads alive in background) -->
+        <service
+            android:name=".service.StowDownloadService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
         <!-- Quick Settings Tile for 1-tap Paste & Save -->
         <service
             android:name=".service.QuickSaveTileService"

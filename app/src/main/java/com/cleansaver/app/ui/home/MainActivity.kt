@@ -9,6 +9,8 @@ import android.content.pm.PackageManager
 import android.graphics.Color as AndroidColor
 import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -107,6 +109,7 @@ class MainActivity : FragmentActivity() {
     private var lastAutoPastedClip: String? = null
     private var pendingQuickPaste: Boolean = false
     private val clipboardSuggestionFlow = MutableStateFlow<String?>(null)
+    private val vaultUnlockedFlow = MutableStateFlow(false)
     private val httpUrlRegex = Regex("""https?://[^\s/$.?#].[^\s]*""", RegexOption.IGNORE_CASE)
 
     private val homeViewModel: HomeViewModel by viewModels {
@@ -138,10 +141,20 @@ class MainActivity : FragmentActivity() {
             val activeQueueCount = queueTasks.count {
                 it.status == QueueTaskStatus.DOWNLOADING || it.status == QueueTaskStatus.QUEUED
             }
+            val systemDark = isSystemInDarkTheme()
             val darkTheme = when (settingsState.themeMode) {
                 "LIGHT" -> false
                 "DARK" -> true
-                else -> false
+                else -> systemDark
+            }
+
+            // Prevent Recents screenshots & screen capture when Biometric Vault Lock is active
+            LaunchedEffect(settingsState.vaultLockEnabled) {
+                if (settingsState.vaultLockEnabled) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                }
             }
 
             LaunchedEffect(darkTheme) {
@@ -175,9 +188,13 @@ class MainActivity : FragmentActivity() {
                 }
             }
 
-            CleanSaverTheme(darkTheme = darkTheme) {
+            CleanSaverTheme(
+                darkTheme = darkTheme,
+                amoledDark = settingsState.amoledDark,
+                dynamicColor = settingsState.dynamicColor
+            ) {
                 var selectedTab by rememberSaveable { mutableIntStateOf(0) }
-                var vaultUnlocked by remember { mutableStateOf(false) }
+                val vaultUnlocked by vaultUnlockedFlow.collectAsState()
                 val snackbarHostState = remember { SnackbarHostState() }
 
                 Scaffold(
@@ -227,7 +244,7 @@ class MainActivity : FragmentActivity() {
                                     if (settingsState.vaultLockEnabled && !vaultUnlocked) {
                                         VaultLockedView(
                                             onUnlockClick = {
-                                                authenticateVault { vaultUnlocked = true }
+                                                authenticateVault { vaultUnlockedFlow.value = true }
                                             }
                                         )
                                     } else {
@@ -263,6 +280,12 @@ class MainActivity : FragmentActivity() {
         if (intent.getBooleanExtra(EXTRA_QUICK_PASTE, false)) {
             pendingQuickPaste = true
         }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Automatically re-lock Biometric Vault whenever Stow moves to background
+        vaultUnlockedFlow.value = false
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

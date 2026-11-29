@@ -9,6 +9,10 @@ sealed interface AppError {
     data object ParserOutdated : AppError
     data object NoInternet : AppError
     data object WifiOnlyBlocked : AppError
+    data object YouTubeBotCheck : AppError
+    data object CookiesRequired : AppError
+    data object InsufficientStorage : AppError
+    data object EngineNotReady : AppError
     data class StorageError(val reason: String) : AppError
     data class Unknown(val message: String) : AppError
 }

@@ -79,7 +79,13 @@ class MediaStoreWriter(
             MediaType.AUDIO -> Triple(
                 MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
                 "Music/$album",
-                if (fileName.endsWith(".mp3", ignoreCase = true)) "audio/mpeg" else "audio/mp4"
+                when {
+                    fileName.endsWith(".mp3", ignoreCase = true) -> "audio/mpeg"
+                    fileName.endsWith(".opus", ignoreCase = true) -> "audio/opus"
+                    fileName.endsWith(".ogg", ignoreCase = true) -> "audio/ogg"
+                    fileName.endsWith(".flac", ignoreCase = true) -> "audio/flac"
+                    else -> "audio/mp4"
+                }
             )
             MediaType.IMAGE -> Triple(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "Pictures/$album", "image/jpeg")
         }
@@ -98,7 +104,7 @@ class MediaStoreWriter(
         try {
             FileInputStream(sourceFile).use { input ->
                 resolver.openOutputStream(pendingUri)?.use { output ->
-                    input.copyTo(output)
+                    input.copyTo(output, bufferSize = 256 * 1024)
                 } ?: throw IllegalStateException("Failed to open output stream")
             }
             resolver.update(

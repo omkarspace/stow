@@ -96,11 +96,21 @@ Stow supports **1,000+ websites** via `yt-dlp` plus native photo/carousel fallba
 
 1. Go to the [**Latest GitHub Release**](https://github.com/omkarspace/stow/releases/latest).
 2. Download the APK matching your phone's architecture:
-   - **`app-arm64-v8a-release.apk`** — Recommended for almost all modern Android phones (2018+).
-   - **`app-armeabi-v7a-release.apk`** — Older 32-bit Android devices.
-   - **`app-x86_64-release.apk`** — Android emulators / Chromebooks.
+   - **`stow-v3.2.0-arm64-v8a.apk`** — Recommended for almost all modern Android phones (2018+).
+   - **`stow-v3.2.0-armeabi-v7a.apk`** — Older 32-bit Android devices.
+   - **`stow-v3.2.0-x86_64.apk`** — Android emulators / Chromebooks.
 3. Open the downloaded `.apk` and allow *"Install from this source"* if prompted.
 4. *(Optional)* Verify file integrity against the attached `checksums.txt` (`sha256sum`).
+
+### Auto-Updates via Obtainium
+Track Stow directly from GitHub Releases in [**Obtainium**](https://github.com/ImranR98/Obtainium) by adding `https://github.com/omkarspace/stow` — Obtainium automatically picks your device's ABI APK (`arm64-v8a` / `armeabi-v7a` / `x86_64`).
+
+### ReVanced External Downloader Integration
+In **YouTube ReVanced**: go to **Settings → ReVanced → Player → External downloads → Downloader package name** and enter:
+```text
+com.cleansaver.app
+```
+Tapping the download button in ReVanced will open Stow's Format Picker overlay directly.
 
 > **Requirements:** Android 10 or higher (`minSdk 29`, `targetSdk 35`).
 
@@ -146,12 +156,20 @@ Generated APKs will be located in `app/build/outputs/apk/debug/`.
 
 ---
 
-## Privacy & Security
+## Privacy, Security & Permissions
 
-- **100% Client-Side:** Every link is resolved and downloaded directly between your device and the public media host. Stow operates **zero backend servers**.
-- **Zero Telemetry:** No Firebase Analytics, no Crashlytics, no ad SDKs, and no tracking identifiers.
-- **Zero Logins:** Stow never asks for your Instagram, YouTube, TikTok, or X credentials.
-- **Scoped Storage Only:** Uses Android's official `MediaStore` API — no broad `MANAGE_EXTERNAL_STORAGE` permission required.
+- **100% Client-Side:** Every link is resolved and downloaded directly between your device and the public media host (using your own residential IP — never routed through cloud servers).
+- **Zero Telemetry & Zero Trackers:** No Firebase Analytics, no Crashlytics, no ad SDKs, no Google Play Services, and Google's encrypted `dependenciesInfo` APK metadata blob is stripped at build time.
+- **Zero Logins Required:** Works immediately on install. Optional local `cookies.txt` import stays 100% on-device with 1-tap deletion.
+- **Incognito Mode & Hardened Biometric Vault:** Save directly to Gallery without logging history, and lock the Library behind biometrics with `FLAG_SECURE` screen-capture protection and automatic background re-lock.
+- **Scoped Storage Only:** Uses Android's official `MediaStore` API — no `MANAGE_EXTERNAL_STORAGE` permission.
+
+| Permission | Why Stow Needs It |
+| :--- | :--- |
+| `INTERNET` | Download media streams and optional in-app `yt-dlp` updates directly on-device. |
+| `ACCESS_NETWORK_STATE` | Enforce your **Wi-Fi Only** preference before starting downloads. |
+| `POST_NOTIFICATIONS` | Show live download progress and completion Open/Share actions (Android 13+). |
+| `FOREGROUND_SERVICE` + `FOREGROUND_SERVICE_DATA_SYNC` | Keep active downloads alive in the background without Android killing them (with Android 15 `onTimeout()` safety). |
 
 ---
 

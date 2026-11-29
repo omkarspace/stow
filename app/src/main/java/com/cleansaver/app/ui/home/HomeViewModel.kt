@@ -84,11 +84,6 @@ class HomeViewModel(
                 return@launch
             }
 
-            if (urls.any { it.contains("instagram.com/stories/", ignoreCase = true) }) {
-                _uiState.update { it.copy(isValidating = false, error = AppError.StoriesNotSupported) }
-                return@launch
-            }
-
             _uiState.update { it.copy(isValidating = false, isExtracting = true) }
 
             // Single link -> fetch formats via yt-dlp and open FormatPickerBottomSheet
@@ -180,13 +175,15 @@ class HomeViewModel(
         mediaInfo: StowMediaInfo,
         format: StowFormatOption,
         embedSubtitles: Boolean,
-        embedThumbnail: Boolean
+        embedThumbnail: Boolean,
+        incognito: Boolean = false
     ) {
         downloadQueueManager.enqueue(
             mediaInfo = mediaInfo,
             format = format,
             embedSubtitles = embedSubtitles,
-            embedThumbnail = embedThumbnail
+            embedThumbnail = embedThumbnail,
+            incognito = incognito
         )
         _uiState.update {
             it.copy(
@@ -207,6 +204,10 @@ class HomeViewModel(
 
     fun retryQueueTask(taskId: String) {
         downloadQueueManager.retry(taskId)
+    }
+
+    fun retryAllFailedQueue() {
+        downloadQueueManager.retryAllFailed()
     }
 
     fun removeQueueTask(taskId: String) {

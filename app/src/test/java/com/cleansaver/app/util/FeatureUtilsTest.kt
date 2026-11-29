@@ -50,5 +50,33 @@ class FeatureUtilsTest {
         val audio = video.copy(mediaType = MediaType.AUDIO)
         assertEquals("Stow_XYZ789_0.m4a", MediaStoreWriter.buildFileName(audio, "DEFAULT"))
     }
+
+    @Test
+    fun `library backup json round-trips entries cleanly`() {
+        val raw = """
+            [
+              {
+                "shortcode": "dQw4w9WgXcQ",
+                "platform": "YOUTUBE",
+                "mediaType": "VIDEO",
+                "fileName": "Stow_Demo.mp4",
+                "creatorHandle": "Creator",
+                "caption": "Hello",
+                "sourceUrl": "https://youtu.be/dQw4w9WgXcQ",
+                "isFavorite": true,
+                "tag": "music",
+                "createdAtMs": 1700000000000,
+                "title": "Demo Title"
+              }
+            ]
+        """.trimIndent()
+        val parsed = LibraryBackupManager.parseBackupJson(raw)
+        assertTrue(parsed.isSuccess)
+        val entries = parsed.getOrThrow()
+        assertEquals(1, entries.size)
+        assertEquals("dQw4w9WgXcQ", entries.first().shortcode)
+        assertTrue(entries.first().isFavorite)
+        assertEquals("music", entries.first().tag)
+    }
 }
 
