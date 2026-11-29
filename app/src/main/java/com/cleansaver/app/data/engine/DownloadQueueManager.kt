@@ -70,7 +70,20 @@ class DownloadQueueManager(
 
     init {
         restorePersistedQueue()
+        observeConcurrencySetting()
         registerWifiAutoResumeCallback()
+    }
+
+    private fun observeConcurrencySetting() {
+        applicationScope.launch(Dispatchers.IO) {
+            userPrefsRepository.concurrentDownloads.collect { count ->
+                val clamped = count.coerceIn(1, 4)
+                if (clamped != currentPermits) {
+                    currentPermits = clamped
+                    semaphore = Semaphore(permits = clamped)
+                }
+            }
+        }
     }
 
     private fun registerWifiAutoResumeCallback() {

@@ -148,7 +148,8 @@ class HomeViewModel(
                 return@launch
             }
 
-            // Batch paste (multiple URLs) -> resolve each via yt-dlp & enqueue best MP4 automatically
+            // Batch paste (multiple URLs) -> resolve each via yt-dlp & enqueue using preferred quality
+            val qualityPref = ytDlpEngine.getQualityPreference()
             var queuedCount = 0
             var lastError: AppError? = null
             urls.forEachIndexed { idx, url ->
@@ -157,7 +158,7 @@ class HomeViewModel(
                 val infoResult = ytDlpEngine.fetchMediaInfo(url)
                 if (infoResult.isSuccess) {
                     val info = infoResult.getOrThrow()
-                    val bestFormat = info.videoFormats.firstOrNull() ?: info.audioFormats.first()
+                    val bestFormat = YtDlpEngine.pickPreferredFormat(info, qualityPref)
                     downloadQueueManager.enqueue(mediaInfo = info, format = bestFormat)
                     queuedCount++
                 } else {

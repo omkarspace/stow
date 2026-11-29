@@ -1,7 +1,10 @@
 package com.cleansaver.app.data.repository
 
+import android.app.RecoverableSecurityException
 import android.content.Context
 import android.net.Uri
+import android.os.Build
+import android.provider.MediaStore
 import com.cleansaver.app.data.local.DownloadedMediaDao
 import com.cleansaver.app.data.local.DownloadedMediaEntity
 import com.cleansaver.app.domain.repository.LibraryRepository
@@ -29,6 +32,12 @@ class LibraryRepositoryImpl(
             if (mediaStoreUri.isNotBlank()) {
                 try {
                     context.contentResolver.delete(Uri.parse(mediaStoreUri), null, null)
+                } catch (sec: SecurityException) {
+                    // On Android 10+, files created before a reinstall require system confirmation;
+                    // keep DB cleanup non-fatal while logging the security exception.
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && sec is RecoverableSecurityException) {
+                        com.cleansaver.app.util.ExtractionLogger.log("LIBRARY", "MediaStore file owned by prior install; removed from Stow index")
+                    }
                 } catch (_: Exception) {}
             }
             downloadedMediaDao.deleteById(id)

@@ -118,6 +118,10 @@ class YtDlpEngine(
         } catch (_: Exception) {}
     }
 
+    suspend fun getQualityPreference(): String = withContext(Dispatchers.IO) {
+        userPrefsRepository.qualityPreference.first()
+    }
+
     suspend fun getEngineVersion(): String = withContext(Dispatchers.IO) {
         awaitEngineReady()
         try {
