@@ -119,7 +119,9 @@ fun HomeScreen(
     onUseClipboardSuggestion: (String) -> Unit = {},
     onDismissClipboardSuggestion: () -> Unit = {},
     onOpenQueue: () -> Unit = {},
-    onOpenLibrary: () -> Unit = {}
+    onOpenLibrary: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
+    onUpdateYtDlp: () -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsState()
     val libraryState by libraryViewModel.uiState.collectAsState()
@@ -158,7 +160,7 @@ fun HomeScreen(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 18.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 104.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         // 1. Lightweight Canvas-Direct Swiss Top Header with Micro-Reel Brand Mark
@@ -198,8 +200,9 @@ fun HomeScreen(
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
+                            val clipPlatform = detectPlatformLabel(clipUrl) ?: "LINK"
                             Text(
-                                text = "LINK IN CLIPBOARD · TAP TO FETCH",
+                                text = "$clipPlatform IN CLIPBOARD · TAP TO FETCH",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = StowPineDark
                             )
@@ -352,6 +355,53 @@ fun HomeScreen(
                 enabled = state.inputUrl.isNotBlank(),
                 isLoading = state.isValidating || state.isExtracting
             )
+
+            // 1-Tap Quick Action Presets when a URL is present
+            AnimatedVisibility(visible = state.inputUrl.isNotBlank() && !state.isExtracting) {
+                Row(
+                    modifier = Modifier.padding(top = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Surface(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable {
+                                keyboard?.hide()
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                viewModel.onQuickExtract("AUDIO_MP3")
+                            },
+                        shape = RoundedCornerShape(10.dp),
+                        color = StowPineElevated,
+                        border = BorderStroke(1.dp, StowPineMuted)
+                    ) {
+                        Text(
+                            text = "⚡ QUICK MP3",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = StowInkOnDark,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                        )
+                    }
+                    Surface(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable {
+                                keyboard?.hide()
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                viewModel.onQuickExtract("VIDEO_720")
+                            },
+                        shape = RoundedCornerShape(10.dp),
+                        color = StowPineElevated,
+                        border = BorderStroke(1.dp, StowPineMuted)
+                    ) {
+                        Text(
+                            text = "⚡ 720P SAVER",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = StowInkOnDark,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                        )
+                    }
+                }
+            }
         }
 
         // Shimmer Skeleton while Fetching
@@ -382,8 +432,23 @@ fun HomeScreen(
                     Text(formatAppError(err), style = MaterialTheme.typography.bodySmall, color = StowInkMutedOnDark)
                     Spacer(modifier = Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (err is AppError.YouTubeBotCheck || err is AppError.ParserOutdated) {
+                            TextButton(onClick = {
+                                viewModel.dismissError()
+                                onUpdateYtDlp()
+                            }) {
+                                Text("UPDATE YT-DLP", color = StowLavender, style = MaterialTheme.typography.labelSmall)
+                            }
+                        } else if (err is AppError.CookiesRequired || err is AppError.WifiOnlyBlocked || err is AppError.PrivateAccountNotSupported) {
+                            TextButton(onClick = {
+                                viewModel.dismissError()
+                                onOpenSettings()
+                            }) {
+                                Text("OPEN SETTINGS", color = StowLavender, style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
                         TextButton(onClick = { viewModel.onExtract() }) {
-                            Text("RETRY", color = StowLavender, style = MaterialTheme.typography.labelSmall)
+                            Text("RETRY", color = StowInkOnDark, style = MaterialTheme.typography.labelSmall)
                         }
                         TextButton(onClick = { viewModel.dismissError() }) {
                             Text("DISMISS", color = StowInkMutedOnDark, style = MaterialTheme.typography.labelSmall)

@@ -107,6 +107,7 @@ import com.cleansaver.app.ui.theme.StowLavender
 import com.cleansaver.app.ui.theme.StowPineDark
 import com.cleansaver.app.ui.theme.StowPineElevated
 import com.cleansaver.app.ui.theme.StowPineMuted
+import com.cleansaver.app.ui.theme.SuccessGreenDark
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -173,10 +174,10 @@ fun LibraryScreen(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
-            contentPadding = PaddingValues(top = 18.dp, bottom = 24.dp)
+            contentPadding = PaddingValues(top = 18.dp, bottom = 104.dp)
         ) {
             // Lightweight Canvas-Direct Header (or Selection Bar)
-            item(span = { GridItemSpan(2) }) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
                 if (inSelectionMode) {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
@@ -229,6 +230,53 @@ fun LibraryScreen(
                             "0 SAVED"
                         }
                     )
+                }
+            }
+
+            if (state.totalCount > 0 && state.totalSizeBytes > 0L) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    val total = state.totalSizeBytes.coerceAtLeast(1L).toFloat()
+                    val vidFrac = (state.videoSizeBytes / total).coerceIn(0f, 1f)
+                    val audFrac = (state.audioSizeBytes / total).coerceIn(0f, 1f)
+                    val imgFrac = (state.imageSizeBytes / total).coerceIn(0f, 1f)
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(7.dp)
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(StowPineElevated),
+                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                if (vidFrac > 0.01f) {
+                                    Box(modifier = Modifier.weight(vidFrac).fillMaxSize().background(StowLavender))
+                                }
+                                if (audFrac > 0.01f) {
+                                    Box(modifier = Modifier.weight(audFrac).fillMaxSize().background(SuccessGreenDark))
+                                }
+                                if (imgFrac > 0.01f) {
+                                    Box(modifier = Modifier.weight(imgFrac).fillMaxSize().background(StowInkMutedOnDark))
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text("Video ${formatBytes(state.videoSizeBytes)}", style = MaterialTheme.typography.labelSmall, color = StowLavender)
+                                Text("Audio ${formatBytes(state.audioSizeBytes)}", style = MaterialTheme.typography.labelSmall, color = SuccessGreenDark)
+                                Text("Photo ${formatBytes(state.imageSizeBytes)}", style = MaterialTheme.typography.labelSmall, color = StowInkMutedOnDark)
+                            }
+                        }
+                    }
                 }
             }
 

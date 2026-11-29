@@ -237,7 +237,12 @@ class MainActivity : FragmentActivity() {
                                         clipboardSuggestionFlow.value = null
                                     },
                                     onOpenQueue = { selectedTab = 1 },
-                                    onOpenLibrary = { selectedTab = 2 }
+                                    onOpenLibrary = { selectedTab = 2 },
+                                    onOpenSettings = { selectedTab = 3 },
+                                    onUpdateYtDlp = {
+                                        selectedTab = 3
+                                        settingsViewModel.updateYtDlpEngine()
+                                    }
                                 )
                                 1 -> QueueScreen(homeViewModel = homeViewModel)
                                 2 -> {
@@ -363,7 +368,7 @@ private fun StowFloatingBottomBar(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, StowPineMuted.copy(alpha = 0.65f)),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)),
             shadowElevation = 10.dp
         ) {
             Row(
@@ -432,7 +437,7 @@ private fun StowNavItem(
     modifier: Modifier = Modifier
 ) {
     val bgColor by animateColorAsState(
-        targetValue = if (selected) StowLavender else Color.Transparent,
+        targetValue = if (selected) MaterialTheme.colorScheme.secondary else Color.Transparent,
         animationSpec = tween(200),
         label = "nav_bg"
     )
@@ -452,7 +457,7 @@ private fun StowNavItem(
             Icon(
                 imageVector = icon,
                 contentDescription = label,
-                tint = if (selected) StowPineDark else StowInkMutedOnDark,
+                tint = if (selected) MaterialTheme.colorScheme.onSecondary else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp)
             )
             if (selected) {
@@ -460,16 +465,16 @@ private fun StowNavItem(
                 Text(
                     text = if (badgeCount > 0) "$label $badgeCount" else label,
                     style = MaterialTheme.typography.labelSmall,
-                    color = StowPineDark,
+                    color = MaterialTheme.colorScheme.onSecondary,
                     maxLines = 1
                 )
             } else if (badgeCount > 0) {
                 Spacer(modifier = Modifier.width(4.dp))
-                Surface(shape = CircleShape, color = StowLavender) {
+                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondary) {
                     Text(
                         text = "$badgeCount",
                         style = MaterialTheme.typography.labelSmall,
-                        color = StowPineDark,
+                        color = MaterialTheme.colorScheme.onSecondary,
                         modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
                     )
                 }

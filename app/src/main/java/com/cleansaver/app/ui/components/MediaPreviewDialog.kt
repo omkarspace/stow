@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -48,6 +49,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -121,6 +123,7 @@ fun MediaPreviewDialog(
                 if (isVideo) {
                     var isPlaying by remember { mutableStateOf(true) }
                     var isMuted by remember { mutableStateOf(false) }
+                    var playbackSpeed by remember { mutableFloatStateOf(1f) }
                     var isBuffering by remember { mutableStateOf(true) }
                     var playbackError by remember { mutableStateOf<String?>(null) }
                     var currentPosMs by remember { mutableLongStateOf(0L) }
@@ -271,9 +274,55 @@ fun MediaPreviewDialog(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 8.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(formatTimeMs(currentPosMs), style = MaterialTheme.typography.labelSmall, color = StowInkMutedOnDark)
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = "-10s",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = StowInkOnDark,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .clickable {
+                                                exoPlayer.seekTo((exoPlayer.currentPosition - 10_000L).coerceAtLeast(0L))
+                                            }
+                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                    Text(
+                                        text = when (playbackSpeed) {
+                                            1.5f -> "1.5x"
+                                            2f -> "2x"
+                                            else -> "1x"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = StowLavender,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .clickable {
+                                                playbackSpeed = when (playbackSpeed) {
+                                                    1f -> 1.5f
+                                                    1.5f -> 2f
+                                                    else -> 1f
+                                                }
+                                                exoPlayer.setPlaybackSpeed(playbackSpeed)
+                                            }
+                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                    Text(
+                                        text = "+10s",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = StowInkOnDark,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .clickable {
+                                                val target = (exoPlayer.currentPosition + 10_000L).coerceAtMost(durationMs.coerceAtLeast(0L))
+                                                exoPlayer.seekTo(target)
+                                            }
+                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
                                 Text(formatTimeMs(durationMs), style = MaterialTheme.typography.labelSmall, color = StowInkMutedOnDark)
                             }
                         }

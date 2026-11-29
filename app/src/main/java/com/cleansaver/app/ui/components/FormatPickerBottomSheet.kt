@@ -8,6 +8,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -34,6 +36,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.RangeSlider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -62,7 +66,7 @@ import com.cleansaver.app.ui.theme.StowPineDark
 import com.cleansaver.app.ui.theme.StowPineElevated
 import com.cleansaver.app.ui.theme.StowPineMuted
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun FormatPickerBottomSheet(
     mediaInfo: StowMediaInfo,
@@ -82,12 +86,16 @@ fun FormatPickerBottomSheet(
     var showTrim by remember { mutableStateOf(false) }
     var trimStart by remember { mutableStateOf("") }
     var trimEnd by remember { mutableStateOf("") }
+    val hasSliderDuration = mediaInfo.durationSec > 10
+    var trimRange by remember(mediaInfo.id) {
+        mutableStateOf(0f..mediaInfo.durationSec.coerceAtLeast(10).toFloat())
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = StowPineDark
+        containerColor = MaterialTheme.colorScheme.surface
     ) {
         Column(
             modifier = Modifier
@@ -297,8 +305,11 @@ fun FormatPickerBottomSheet(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Option Chips (Subtitles & Embed Cover)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Option Chips (Subtitles, Embed Cover, Incognito, Trim) with clean FlowRow wrapping
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 if (activeTab == 0) {
                     TogglePill(
                         label = "Subtitles",
@@ -337,42 +348,77 @@ fun FormatPickerBottomSheet(
 
             if (showTrim) {
                 Spacer(modifier = Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedTextField(
-                        value = trimStart,
-                        onValueChange = { trimStart = it },
-                        placeholder = { Text("Start (0:00)", style = MaterialTheme.typography.bodySmall, color = StowInkMutedOnDark) },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = StowInkOnDark,
-                            unfocusedTextColor = StowInkOnDark,
-                            focusedBorderColor = StowLavender,
-                            unfocusedBorderColor = StowPineMuted,
-                            focusedContainerColor = StowPineElevated,
-                            unfocusedContainerColor = StowPineElevated
+                if (hasSliderDuration) {
+                    val startSec = trimRange.start.toInt()
+                    val endSec = trimRange.endInclusive.toInt()
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = StowPineElevated,
+                        border = BorderStroke(1.dp, StowPineMuted),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text("TRIM CLIP", style = MaterialTheme.typography.labelSmall, color = StowInkMutedOnDark)
+                                Text(
+                                    text = "${formatTrimSec(startSec)} – ${formatTrimSec(endSec)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = StowLavender
+                                )
+                            }
+                            RangeSlider(
+                                value = trimRange,
+                                onValueChange = { trimRange = it },
+                                valueRange = 0f..mediaInfo.durationSec.toFloat(),
+                                colors = SliderDefaults.colors(
+                                    thumbColor = StowLavender,
+                                    activeTrackColor = StowLavender,
+                                    inactiveTrackColor = StowPineMuted
+                                )
+                            )
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = trimStart,
+                            onValueChange = { trimStart = it },
+                            placeholder = { Text("Start (0:00)", style = MaterialTheme.typography.bodySmall, color = StowInkMutedOnDark) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = StowInkOnDark,
+                                unfocusedTextColor = StowInkOnDark,
+                                focusedBorderColor = StowLavender,
+                                unfocusedBorderColor = StowPineMuted,
+                                focusedContainerColor = StowPineElevated,
+                                unfocusedContainerColor = StowPineElevated
+                            )
                         )
-                    )
-                    OutlinedTextField(
-                        value = trimEnd,
-                        onValueChange = { trimEnd = it },
-                        placeholder = { Text("End (1:30)", style = MaterialTheme.typography.bodySmall, color = StowInkMutedOnDark) },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = StowInkOnDark,
-                            unfocusedTextColor = StowInkOnDark,
-                            focusedBorderColor = StowLavender,
-                            unfocusedBorderColor = StowPineMuted,
-                            focusedContainerColor = StowPineElevated,
-                            unfocusedContainerColor = StowPineElevated
+                        OutlinedTextField(
+                            value = trimEnd,
+                            onValueChange = { trimEnd = it },
+                            placeholder = { Text("End (1:30)", style = MaterialTheme.typography.bodySmall, color = StowInkMutedOnDark) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = StowInkOnDark,
+                                unfocusedTextColor = StowInkOnDark,
+                                focusedBorderColor = StowLavender,
+                                unfocusedBorderColor = StowPineMuted,
+                                focusedContainerColor = StowPineElevated,
+                                unfocusedContainerColor = StowPineElevated
+                            )
                         )
-                    )
+                    }
                 }
             }
 
@@ -381,7 +427,16 @@ fun FormatPickerBottomSheet(
             Button(
                 onClick = {
                     val baseFmt = selectedFormat ?: return@Button
-                    val trim = if (showTrim) YtDlpEngine.buildTrimSection(trimStart, trimEnd) else null
+                    val trim = if (showTrim) {
+                        if (hasSliderDuration) {
+                            YtDlpEngine.buildTrimSection(
+                                formatTrimSec(trimRange.start.toInt()),
+                                formatTrimSec(trimRange.endInclusive.toInt())
+                            )
+                        } else {
+                            YtDlpEngine.buildTrimSection(trimStart, trimEnd)
+                        }
+                    } else null
                     val fmt = baseFmt.copy(trimSection = trim)
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onDownload(fmt, embedSubtitles, embedThumbnail, incognito)
@@ -431,4 +486,11 @@ private fun TogglePill(
             modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
         )
     }
+}
+
+private fun formatTrimSec(sec: Int): String {
+    val h = sec / 3600
+    val m = (sec % 3600) / 60
+    val s = sec % 60
+    return if (h > 0) String.format("%d:%02d:%02d", h, m, s) else String.format("%d:%02d", m, s)
 }

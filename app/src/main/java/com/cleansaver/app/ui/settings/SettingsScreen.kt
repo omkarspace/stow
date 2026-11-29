@@ -8,7 +8,9 @@ import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -83,6 +85,7 @@ fun SettingsScreen(
     var showClearConfirm by remember { mutableStateOf(false) }
     var showDiagnostics by remember { mutableStateOf(false) }
     var showNetworkTransparency by remember { mutableStateOf(false) }
+    var advancedExpanded by remember { mutableStateOf(false) }
     var albumDraft by remember(state.customAlbumName) { mutableStateOf(state.customAlbumName) }
     var customArgsDraft by remember(state.customYtDlpArgs) { mutableStateOf(state.customYtDlpArgs) }
 
@@ -114,7 +117,7 @@ fun SettingsScreen(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 18.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 104.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // Lightweight Canvas-Direct Swiss Header
@@ -487,21 +490,33 @@ fun SettingsScreen(
             }
         }
 
-        // Block 4: Engine, Updates & Data
+        // Block 4: Collapsible Engine, Updates & Data
         StowDarkBlock {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { advancedExpanded = !advancedExpanded },
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Engine & maintenance", style = MaterialTheme.typography.titleLarge, color = StowInkOnDark)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Advanced & engine", style = MaterialTheme.typography.titleLarge, color = StowInkOnDark)
+                    Text(
+                        text = "yt-dlp ${state.ytDlpVersion} · Updates · Logs · Backup · Cache",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = StowInkMutedOnDark
+                    )
+                }
                 Text(
-                    text = "yt-dlp ${state.ytDlpVersion}",
+                    text = if (advancedExpanded) "▲ HIDE" else "▼ EXPAND",
                     style = MaterialTheme.typography.labelSmall,
                     color = StowLavender
                 )
             }
-            Spacer(modifier = Modifier.height(10.dp))
+
+            AnimatedVisibility(visible = advancedExpanded || state.isUpdatingYtDlp || state.ytDlpUpdateMessage != null) {
+                Column {
+            Spacer(modifier = Modifier.height(12.dp))
 
             Text("yt-dlp update channel (use Nightly for fast YouTube fixes)", style = MaterialTheme.typography.bodySmall, color = StowInkMutedOnDark)
             Spacer(modifier = Modifier.height(6.dp))
@@ -716,6 +731,8 @@ fun SettingsScreen(
                 }
                 TextButton(onClick = { showClearConfirm = true }) {
                     Text("CLEAR", color = ErrorRedDark, style = MaterialTheme.typography.labelSmall)
+                }
+            }
                 }
             }
         }

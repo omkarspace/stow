@@ -69,23 +69,27 @@ fun QueueScreen(
     val tasks by homeViewModel.queueTasks.collectAsState()
     val context = LocalContext.current
 
+    val activeTasks = tasks.filter {
+        it.status == QueueTaskStatus.DOWNLOADING ||
+            it.status == QueueTaskStatus.QUEUED ||
+            it.status == QueueTaskStatus.WAITING_WIFI
+    }
+    val failedTasks = tasks.filter {
+        it.status == QueueTaskStatus.FAILED || it.status == QueueTaskStatus.CANCELLED
+    }
+    val completedTasks = tasks.filter { it.status == QueueTaskStatus.COMPLETED }
+
     val activeCount = tasks.count {
         it.status == QueueTaskStatus.DOWNLOADING || it.status == QueueTaskStatus.QUEUED
     }
-    val hasRetryable = tasks.any {
-        it.status == QueueTaskStatus.FAILED ||
-            it.status == QueueTaskStatus.CANCELLED ||
-            it.status == QueueTaskStatus.WAITING_WIFI
-    }
-    val hasFinished = tasks.any {
-        it.status == QueueTaskStatus.COMPLETED || it.status == QueueTaskStatus.FAILED || it.status == QueueTaskStatus.CANCELLED
-    }
+    val hasRetryable = failedTasks.isNotEmpty() || tasks.any { it.status == QueueTaskStatus.WAITING_WIFI }
+    val hasFinished = failedTasks.isNotEmpty() || completedTasks.isNotEmpty()
 
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = 16.dp),
-        contentPadding = PaddingValues(top = 18.dp, bottom = 24.dp),
+        contentPadding = PaddingValues(top = 18.dp, bottom = 104.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // Lightweight Canvas-Direct Swiss Header
@@ -167,38 +171,54 @@ fun QueueScreen(
                 }
             }
         } else {
-            items(tasks, key = { it.id }) { task ->
-                QueueTaskCard(
-                    task = task,
-                    onCancel = { homeViewModel.cancelQueueTask(task.id) },
-                    onRetry = { homeViewModel.retryQueueTask(task.id) },
-                    onRemove = { homeViewModel.removeQueueTask(task.id) },
-                    onOpen = {
-                        task.savedUri?.let { uriStr ->
-                            try {
-                                val mime = if (task.format.isAudio) "audio/*" else "video/*"
-                                val intent = Intent(Intent.ACTION_VIEW).apply {
-                                    setDataAndType(Uri.parse(uriStr), mime)
-                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                }
-                                context.startActivity(intent)
-                            } catch (_: Exception) {}
+            val sections = listOf(
+                "ACTIVE (${activeTasks.size})" to activeTasks,
+                "FAILED (${failedTasks.size})" to failedTasks,
+                "COMPLETED (${completedTasks.size})" to completedTasks
+            ).filter { it.second.isNotEmpty() }
+
+            sections.forEach { (sectionTitle, sectionTasks) ->
+                item(key = "header_$sectionTitle") {
+                    Text(
+                        text = sectionTitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
+                        modifier = Modifier.padding(top = 4.dp, start = 2.dp)
+                    )
+                }
+                items(sectionTasks, key = { it.id }) { task ->
+                    QueueTaskCard(
+                        task = task,
+                        onCancel = { homeViewModel.cancelQueueTask(task.id) },
+                        onRetry = { homeViewModel.retryQueueTask(task.id) },
+                        onRemove = { homeViewModel.removeQueueTask(task.id) },
+                        onOpen = {
+                            task.savedUri?.let { uriStr ->
+                                try {
+                                    val mime = if (task.format.isAudio) "audio/*" else "video/*"
+                                    val intent = Intent(Intent.ACTION_VIEW).apply {
+                                        setDataAndType(Uri.parse(uriStr), mime)
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                    context.startActivity(intent)
+                                } catch (_: Exception) {}
+                            }
+                        },
+                        onShare = {
+                            task.savedUri?.let { uriStr ->
+                                try {
+                                    val mime = if (task.format.isAudio) "audio/*" else "video/*"
+                                    val intent = Intent(Intent.ACTION_SEND).apply {
+                                        type = mime
+                                        putExtra(Intent.EXTRA_STREAM, Uri.parse(uriStr))
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                    context.startActivity(Intent.createChooser(intent, "Share Media"))
+                                } catch (_: Exception) {}
+                            }
                         }
-                    },
-                    onShare = {
-                        task.savedUri?.let { uriStr ->
-                            try {
-                                val mime = if (task.format.isAudio) "audio/*" else "video/*"
-                                val intent = Intent(Intent.ACTION_SEND).apply {
-                                    type = mime
-                                    putExtra(Intent.EXTRA_STREAM, Uri.parse(uriStr))
-                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                }
-                                context.startActivity(Intent.createChooser(intent, "Share Media"))
-                            } catch (_: Exception) {}
-                        }
-                    }
-                )
+                    )
+                }
             }
         }
     }
@@ -302,15 +322,20 @@ private fun QueueTaskCard(
             }
 
             QueueTaskStatus.DOWNLOADING -> {
-                val stats = buildList {
-                    if (task.speed.isNotBlank()) add(task.speed)
-                    if (task.etaSec > 0) add("${formatEta(task.etaSec)} left")
-                }.joinToString(" · ")
+                val isMerging = task.percent >= 99
+                val stats = if (isMerging) {
+                    "⚙ Merging audio & metadata (FFmpeg)..."
+                } else {
+                    buildList {
+                        if (task.speed.isNotBlank()) add(task.speed)
+                        if (task.etaSec > 0) add("${formatEta(task.etaSec)} left")
+                    }.joinToString(" · ")
+                }
                 if (stats.isNotBlank()) {
                     Text(
                         text = stats,
                         style = MaterialTheme.typography.labelSmall,
-                        color = StowInkMutedOnDark
+                        color = if (isMerging) StowLavender else StowInkMutedOnDark
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                 }

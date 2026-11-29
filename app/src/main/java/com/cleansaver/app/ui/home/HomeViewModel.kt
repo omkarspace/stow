@@ -56,6 +56,47 @@ class HomeViewModel(
         }
     }
 
+    fun onQuickExtract(mode: String) {
+        val rawInput = _uiState.value.inputUrl.trim()
+        if (rawInput.isEmpty()) return
+        val url = urlRegex.find(rawInput)?.value?.trimEnd(',', '.', ')', ']', '>', '"', '\'')
+        if (url.isNullOrBlank()) {
+            _uiState.update { it.copy(error = AppError.InvalidUrl) }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isExtracting = true,
+                    error = null,
+                    extractionStatus = if (mode == "AUDIO_MP3") "Preparing Quick MP3..." else "Preparing 720p Saver..."
+                )
+            }
+            val infoResult = ytDlpEngine.fetchMediaInfo(url)
+            if (infoResult.isSuccess) {
+                val info = infoResult.getOrThrow()
+                val chosen = if (mode == "AUDIO_MP3") {
+                    info.audioFormats.firstOrNull { it.audioExt == "mp3" } ?: info.audioFormats.first()
+                } else {
+                    YtDlpEngine.pickPreferredFormat(info, "DATA_SAVER")
+                }
+                downloadQueueManager.enqueue(mediaInfo = info, format = chosen)
+                _uiState.update {
+                    it.copy(
+                        isExtracting = false,
+                        extractionStatus = null,
+                        inputUrl = "",
+                        actionBannerMessage = "Queued ${chosen.label.substringBefore(" · ")} · ${info.title.take(28)}"
+                    )
+                }
+            } else {
+                val err = (infoResult.exceptionOrNull() as? CustomThrowable)?.appError
+                    ?: AppError.Unknown(infoResult.exceptionOrNull()?.message ?: "Unable to fetch media")
+                _uiState.update { it.copy(isExtracting = false, extractionStatus = null, error = err) }
+            }
+        }
+    }
+
     fun onExtract() {
         val rawInput = _uiState.value.inputUrl.trim()
         if (rawInput.isEmpty()) return

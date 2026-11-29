@@ -79,7 +79,8 @@ fun StowCanvasHeader(
             if (showBrandMark) {
                 Surface(
                     shape = RoundedCornerShape(10.dp),
-                    color = StowPineDark,
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
                     modifier = Modifier.size(30.dp)
                 ) {
                     Image(
@@ -149,7 +150,7 @@ fun StowDarkBlock(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(26.dp),
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, StowPineMuted.copy(alpha = 0.55f))
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 20.dp),
@@ -166,12 +167,12 @@ fun StowLavenderBadge(
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(9.dp),
-        color = StowLavender
+        color = MaterialTheme.colorScheme.secondary
     ) {
         Text(
             text = text.uppercase(),
             style = MaterialTheme.typography.labelSmall,
-            color = StowPineDark,
+            color = MaterialTheme.colorScheme.onSecondary,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
         )
     }
