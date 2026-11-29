@@ -1,0 +1,14 @@
+<resources>
+    <string name="app_name">Stow</string>
+    <string name="paste_link">लिंक पेस्ट करें</string>
+    <string name="download">डाउनलोड करें</string>
+    <string name="saving_to_gallery">गैलरी में सेव हो रहा है…</string>
+    <string name="saved_to_gallery">गैलरी में सेव हो गया!</string>
+    <string name="error_invalid_url">कृपया कोई मान्य http:// या https:// मीडिया लिंक दर्ज करें।</string>
+    <string name="error_stories_unsupported">स्टोरीज़ के लिए सेटिंग्स में कुकीज़ आवश्यक हैं।</string>
+    <string name="error_private_account">कुकीज़ के बिना प्राइवेट मीडिया एक्सेस नहीं किया जा सकता।</string>
+    <string name="error_post_not_found">मीडिया नहीं मिला या हटा दिया गया है।</string>
+    <string name="error_network_rate_limited">रेट लिमिट पूरी हो गई। थोड़ी देर बाद प्रयास करें या सेटिंग्स में कुकीज़ जोड़ें।</string>
+    <string name="error_parser_outdated">एक्सट्रैक्टर त्रुटि। कृपया सेटिंग्स में yt-dlp (Nightly) अपडेट करें।</string>
+    <string name="error_no_internet">इंटरनेट कनेक्शन उपलब्ध नहीं है।</string>
+</resources>

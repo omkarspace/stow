@@ -153,7 +153,7 @@ class HomeViewModel(
             var lastError: AppError? = null
             urls.forEachIndexed { idx, url ->
                 _uiState.update { it.copy(extractionStatus = "Queuing ${idx + 1} of ${urls.size}...") }
-                if (idx > 0) delay(900L)
+                if (idx > 0) delay(150L)
                 val infoResult = ytDlpEngine.fetchMediaInfo(url)
                 if (infoResult.isSuccess) {
                     val info = infoResult.getOrThrow()

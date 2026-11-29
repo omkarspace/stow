@@ -7,6 +7,7 @@ import coil.ImageLoaderFactory
 import coil.decode.VideoFrameDecoder
 import com.cleansaver.app.di.AppContainer
 import com.cleansaver.app.util.ExtractionLogger
+import com.cleansaver.app.util.MediaStoreVideoThumbnailFetcher
 import com.yausername.aria2c.Aria2c
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
@@ -78,6 +79,7 @@ class CleanSaverApplication : Application(), Configuration.Provider, ImageLoader
     override fun newImageLoader(): ImageLoader {
         return ImageLoader.Builder(this)
             .components {
+                add(MediaStoreVideoThumbnailFetcher.Factory(this@CleanSaverApplication))
                 add(VideoFrameDecoder.Factory())
             }
             .crossfade(true)

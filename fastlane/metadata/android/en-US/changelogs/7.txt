@@ -1,0 +1,13 @@
+v3.2.0 — Reliability, Speed & Privacy Overhaul
+• Background Foreground Service with Android 15 timeout safety + persistent download queue
+• Auto-resume Wi-Fi-only downloads when reconnecting to Wi-Fi
+• Parallel yt-dlp/FFmpeg/Aria2c startup with cold-start init gate
+• Faster downloads: concurrent fragments (-N 4), persistent cache, non-YouTube Aria2c, 256 KB buffer
+• yt-dlp STABLE / NIGHTLY / MASTER update channels + YouTube client fallback
+• Playlist picker (--flat-playlist), Trim/Cut by timestamp, Duplicate badge, FLAC & OPUS audio
+• SponsorBlock + chapter embedding + subtitle language picker & auto-captions
+• Incognito mode (global + per-download), local cookies.txt import/delete, Network Audit dialog
+• Hardened Biometric Vault (FLAG_SECURE + auto re-lock on background)
+• Custom SAF/SD card output folder, download speed limit, custom yt-dlp flags
+• AMOLED Pitch Black, Material You dynamic color, adaptive tablet grid, Predictive Back, Hindi strings
+• Library JSON Backup Import + hardware-cached video thumbnails + R8 shrinking

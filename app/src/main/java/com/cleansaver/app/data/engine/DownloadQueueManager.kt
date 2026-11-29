@@ -1,6 +1,10 @@
 package com.cleansaver.app.data.engine
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import com.cleansaver.app.data.local.QueueTaskDao
 import com.cleansaver.app.data.local.QueueTaskEntity
 import com.cleansaver.app.domain.model.AppError
@@ -66,6 +70,22 @@ class DownloadQueueManager(
 
     init {
         restorePersistedQueue()
+        registerWifiAutoResumeCallback()
+    }
+
+    private fun registerWifiAutoResumeCallback() {
+        try {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+            val request = NetworkRequest.Builder()
+                .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+                .build()
+            cm.registerNetworkCallback(request, object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    val waiting = _tasks.value.filter { it.status == QueueTaskStatus.WAITING_WIFI }
+                    waiting.forEach { retry(it.id) }
+                }
+            })
+        } catch (_: Exception) {}
     }
 
     private fun restorePersistedQueue() {
