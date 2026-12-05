@@ -20,18 +20,18 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           java-version: '17'
           distribution: 'temurin'
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v6
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
@@ -71,13 +71,32 @@ jobs:
           sha256sum *.apk > checksums.txt
           cat checksums.txt
 
-      - name: Generate GitHub Build Provenance Attestations
+      - name: Install Cosign for Keyless Sigstore Signatures
         if: startsWith(github.ref, 'refs/tags/v')
-        uses: actions/attest-build-provenance@v2
+        uses: sigstore/cosign-installer@398d4b0eeef1380460a10c8013a76f728fb906ac # v3
+
+      - name: Sign checksums.txt with Sigstore Cosign
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          cd app/build/outputs/apk/release
+          cosign sign-blob --yes --bundle checksums.txt.sigstore.json checksums.txt
+
+      - name: Generate GitHub Build Provenance Attestations
+        id: attest
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
         with:
           subject-path: |
             app/build/outputs/apk/release/*.apk
             app/build/outputs/apk/release/checksums.txt
+
+      - name: Copy SLSA provenance bundle for release attachment
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          TAG="${GITHUB_REF#refs/tags/}"
+          if [ -n "${{ steps.attest.outputs.bundle-path }}" ] && [ -f "${{ steps.attest.outputs.bundle-path }}" ]; then
+            cp "${{ steps.attest.outputs.bundle-path }}" "app/build/outputs/apk/release/stow-${TAG}.intoto.jsonl"
+          fi
 
       - name: Optional VirusTotal Scan (if VIRUSTOTAL_API_KEY secret is set)
         if: startsWith(github.ref, 'refs/tags/v')
@@ -88,7 +107,8 @@ jobs:
             echo ""
             echo "### Verification & Trust"
             echo "- **SHA-256 Checksums:** Run \`sha256sum -c checksums.txt\` after downloading."
-            echo "- **Build Provenance (Sigstore):** Run \`gh attestation verify <apk-file> --repo omkarspace/stow\` to cryptographically verify this APK was built directly from this repository on GitHub Actions."
+            echo "- **Sigstore Keyless Signature:** Verify \`checksums.txt\` against \`checksums.txt.sigstore.json\` with \`cosign verify-blob\`."
+            echo "- **Build Provenance (SLSA / Sigstore):** Run \`gh attestation verify <apk-file> --repo omkarspace/stow\` or inspect the attached \`.intoto.jsonl\` provenance bundle."
           } > "$RUNNER_TEMP/verification_notes.md"
 
           if [ -n "$VT_API_KEY" ]; then
@@ -96,7 +116,6 @@ jobs:
             for apk in app/build/outputs/apk/release/*.apk; do
               name=$(basename "$apk")
               sha=$(sha256sum "$apk" | awk '{print $1}')
-              # Upload for analysis (APKs > 32MB use VT upload_url endpoint)
               size=$(stat -c%s "$apk")
               if [ "$size" -gt 33554432 ]; then
                 upload_url=$(curl -sf -H "x-apikey: $VT_API_KEY" "https://www.virustotal.com/api/v3/files/upload_url" | jq -r '.data // empty')
@@ -116,9 +135,15 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="${GITHUB_REF#refs/tags/}"
-          gh release create "$TAG" \
-            app/build/outputs/apk/release/*.apk \
-            app/build/outputs/apk/release/checksums.txt \
+          ASSETS=(
+            app/build/outputs/apk/release/*.apk
+            app/build/outputs/apk/release/checksums.txt
+            app/build/outputs/apk/release/checksums.txt.sigstore.json
+          )
+          if [ -f "app/build/outputs/apk/release/stow-${TAG}.intoto.jsonl" ]; then
+            ASSETS+=("app/build/outputs/apk/release/stow-${TAG}.intoto.jsonl")
+          fi
+          gh release create "$TAG" "${ASSETS[@]}" \
             --title "Stow $TAG" \
             --generate-notes
           EXISTING_BODY=$(gh release view "$TAG" --json body --jq '.body')
