@@ -12,54 +12,54 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 
 private val DarkColorScheme = darkColorScheme(
-    primary = StowLavender,
-    onPrimary = StowPineDark,
-    primaryContainer = StowPineElevated,
+    primary = StowVermilion,
+    onPrimary = StowOnVermilion,
+    primaryContainer = StowGraphite,
     onPrimaryContainer = StowInkOnDark,
-    secondary = StowLavenderSoft,
-    onSecondary = StowPineDark,
-    secondaryContainer = StowPineMuted,
+    secondary = StowVermilion,
+    onSecondary = StowOnVermilion,
+    secondaryContainer = StowGunmetal,
     onSecondaryContainer = StowInkOnDark,
     background = StowNightCanvas,
     onBackground = StowInkOnDark,
     surface = StowNightBlock,
     onSurface = StowInkOnDark,
-    surfaceVariant = StowPineElevated,
+    surfaceVariant = StowGraphite,
     onSurfaceVariant = StowInkMutedOnDark,
     outline = StowNightBorder,
-    outlineVariant = StowPineMuted,
+    outlineVariant = StowGunmetal,
     error = ErrorRedDark,
     errorContainer = ErrorContainerDark,
-    onError = StowPineDark,
+    onError = StowCharcoal,
     onErrorContainer = ErrorRedDark
 )
 
 private val AmoledDarkColorScheme = DarkColorScheme.copy(
     background = Color.Black,
-    surface = Color(0xFF0A0A0A)
+    surface = Color(0xFF0E0F12)
 )
 
-// Signature BRIK-inspired Light Shell + Deep Pine Modular Blocks + Lavender Accent
+// Tactile Hardware Light: Warm Matte Ceramic Canvas + Machined Charcoal Blocks + Signal Vermilion
 private val LightColorScheme = lightColorScheme(
-    primary = StowPineDark,
-    onPrimary = StowInkOnDark,
-    primaryContainer = StowLavender,
-    onPrimaryContainer = StowPineDark,
-    secondary = StowLavender,
-    onSecondary = StowPineDark,
-    secondaryContainer = StowPineMuted,
+    primary = StowVermilion,
+    onPrimary = StowOnVermilion,
+    primaryContainer = StowVermilion,
+    onPrimaryContainer = StowOnVermilion,
+    secondary = StowVermilion,
+    onSecondary = StowOnVermilion,
+    secondaryContainer = StowGunmetal,
     onSecondaryContainer = StowInkOnDark,
-    background = StowBoneCanvas,
+    background = StowCeramic,
     onBackground = StowInkOnLight,
-    surface = StowPineDark,
+    surface = StowCharcoal,
     onSurface = StowInkOnDark,
-    surfaceVariant = StowPineElevated,
+    surfaceVariant = StowGraphite,
     onSurfaceVariant = StowInkMutedOnDark,
-    outline = StowPineMuted,
-    outlineVariant = StowPineMuted,
+    outline = StowGunmetal,
+    outlineVariant = StowGunmetal,
     error = ErrorRedLight,
     errorContainer = ErrorContainerLight,
-    onError = StowInkOnDark,
+    onError = StowOnVermilion,
     onErrorContainer = ErrorRedLight
 )
 
@@ -79,9 +79,8 @@ fun CleanSaverTheme(
                     secondary = darkDyn.primary,
                     onSecondary = darkDyn.onPrimary
                 )
-                if (amoledDark) base.copy(background = Color.Black, surface = Color(0xFF0A0A0A)) else base
+                if (amoledDark) base.copy(background = Color.Black, surface = Color(0xFF0E0F12)) else base
             } else {
-                // Keep Stow's dark modular blocks high-contrast on a Material You light canvas
                 val lightDyn = dynamicLightColorScheme(context)
                 LightColorScheme.copy(
                     background = lightDyn.background,

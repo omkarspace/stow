@@ -53,6 +53,7 @@ import com.cleansaver.app.ui.theme.ErrorRedDark
 import com.cleansaver.app.ui.theme.StowInkMutedOnDark
 import com.cleansaver.app.ui.theme.StowInkOnDark
 import com.cleansaver.app.ui.theme.StowLavender
+import com.cleansaver.app.ui.theme.StowOnVermilion
 import com.cleansaver.app.ui.theme.StowPineDark
 import com.cleansaver.app.ui.theme.StowPineElevated
 import com.cleansaver.app.ui.theme.SuccessGreenDark
@@ -252,7 +253,7 @@ fun ShareReceiverSheet(
                             .fillMaxWidth()
                             .height(50.dp),
                         shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = StowLavender, contentColor = StowPineDark),
+                        colors = ButtonDefaults.buttonColors(containerColor = StowLavender, contentColor = StowOnVermilion),
                         elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
                     ) {
                         Text(

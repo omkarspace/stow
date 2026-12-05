@@ -20,6 +20,8 @@ class EnqueuePlaylistUseCase(
     ): Int {
         if (entries.isEmpty()) return 0
         val format = formatForMode(mode)
+        val groupId = if (entries.size > 1) "pl_${playlist.sourceUrl.hashCode()}_${System.currentTimeMillis()}" else null
+        val groupTitle = if (entries.size > 1) playlist.title.ifBlank { "Playlist" } else null
         entries.forEach { entry ->
             val info = StowMediaInfo(
                 id = entry.id,
@@ -33,7 +35,12 @@ class EnqueuePlaylistUseCase(
                 videoFormats = listOf(format),
                 audioFormats = listOf(format)
             )
-            downloadQueueManager.enqueue(mediaInfo = info, format = format)
+            downloadQueueManager.enqueue(
+                mediaInfo = info,
+                format = format,
+                groupId = groupId,
+                groupTitle = groupTitle
+            )
         }
         return entries.size
     }

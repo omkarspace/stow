@@ -67,7 +67,9 @@ data class QueueTask(
     val savedFileName: String? = null,
     val errorMessage: String? = null,
     val createdAtMs: Long = System.currentTimeMillis(),
-    val directCandidate: MediaCandidate? = null
+    val directCandidate: MediaCandidate? = null,
+    val groupId: String? = null,
+    val groupTitle: String? = null
 )
 
 class DownloadQueueManager(
@@ -230,14 +232,18 @@ class DownloadQueueManager(
         format: StowFormatOption,
         embedSubtitles: Boolean = false,
         embedThumbnail: Boolean = format.isAudio,
-        incognito: Boolean = false
+        incognito: Boolean = false,
+        groupId: String? = null,
+        groupTitle: String? = null
     ): QueueTask {
         val task = QueueTask(
             mediaInfo = mediaInfo,
             format = format,
             embedSubtitles = embedSubtitles,
             embedThumbnail = embedThumbnail,
-            incognito = incognito
+            incognito = incognito,
+            groupId = groupId,
+            groupTitle = groupTitle
         )
         _tasks.update { listOf(task) + it }
         persistTask(task)
@@ -253,6 +259,12 @@ class DownloadQueueManager(
     fun enqueueCandidates(candidates: List<MediaCandidate>, incognito: Boolean = false): List<QueueTask> {
         if (candidates.isEmpty()) return emptyList()
         val now = System.currentTimeMillis()
+        val first = candidates.first()
+        val stackGroupId = if (candidates.size > 1) "stack_${first.shortcode}_$now" else null
+        val stackTitle = if (candidates.size > 1) {
+            first.caption?.take(42)?.takeIf { it.isNotBlank() }
+                ?: "${first.platform.displayName} · ${first.shortcode}"
+        } else null
         val created = candidates.mapIndexed { idx, candidate ->
             val slideLabel = if (candidates.size > 1) "Slide ${idx + 1}/${candidates.size}" else candidate.mediaType.name
             val mediaInfo = StowMediaInfo(
@@ -280,7 +292,9 @@ class DownloadQueueManager(
                 format = format,
                 incognito = incognito,
                 createdAtMs = now + idx,
-                directCandidate = candidate
+                directCandidate = candidate,
+                groupId = stackGroupId,
+                groupTitle = stackTitle
             )
         }
         _tasks.update { created.reversed() + it }

@@ -7,8 +7,8 @@ import android.graphics.Color as AndroidColor
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -17,13 +17,19 @@ import androidx.activity.viewModels
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,6 +41,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,11 +50,10 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Queue
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Queue
-import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -55,7 +61,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -63,7 +68,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -71,8 +75,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
@@ -80,8 +83,10 @@ import androidx.fragment.app.FragmentActivity
 import com.cleansaver.app.CleanSaverApplication
 import com.cleansaver.app.core.util.AndroidIntentHelper
 import com.cleansaver.app.core.util.FormatUtils
+import com.cleansaver.app.core.util.StowHaptics
 import com.cleansaver.app.data.engine.QueueTaskStatus
 import com.cleansaver.app.ui.components.DisclaimerBottomSheet
+import com.cleansaver.app.ui.components.DockedAudioMiniPlayer
 import com.cleansaver.app.ui.components.StowActionButton
 import com.cleansaver.app.ui.components.StowDarkBlock
 import com.cleansaver.app.ui.components.StowFloatingSnackbarHost
@@ -91,15 +96,15 @@ import com.cleansaver.app.ui.queue.QueueScreen
 import com.cleansaver.app.ui.settings.SettingsScreen
 import com.cleansaver.app.ui.settings.SettingsViewModel
 import com.cleansaver.app.ui.theme.CleanSaverTheme
+import com.cleansaver.app.ui.theme.StowCharcoal
+import com.cleansaver.app.ui.theme.StowGunmetal
 import com.cleansaver.app.ui.theme.StowInkMutedOnDark
 import com.cleansaver.app.ui.theme.StowInkOnDark
-import com.cleansaver.app.ui.theme.StowLavender
-import com.cleansaver.app.ui.theme.StowPineDark
-import com.cleansaver.app.ui.theme.StowPineMuted
+import com.cleansaver.app.ui.theme.StowOnVermilion
+import com.cleansaver.app.ui.theme.StowVermilion
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.launch
 
 class MainActivity : FragmentActivity() {
 
@@ -134,18 +139,41 @@ class MainActivity : FragmentActivity() {
         enableEdgeToEdge()
         pendingQuickPaste = intent?.getBooleanExtra(EXTRA_QUICK_PASTE, false) == true
 
+        val audioController = (application as CleanSaverApplication).container.audioPlayerController
+
         setContent {
             val settingsState by settingsViewModel.uiState.collectAsState()
             val clipboardSuggestion by clipboardSuggestionFlow.collectAsState()
-            val activeQueueCount by remember {
+            val audioState by audioController.state.collectAsState()
+            val rootView = LocalView.current
+
+            val queueSummary by remember {
                 homeViewModel.queueTasks
                     .map { list ->
-                        list.count {
+                        val active = list.filter {
                             it.status == QueueTaskStatus.DOWNLOADING || it.status == QueueTaskStatus.QUEUED
                         }
+                        val avgPct = if (active.isEmpty()) 0f else {
+                            (active.sumOf { it.percent }.toFloat() / (active.size * 100f)).coerceIn(0f, 1f)
+                        }
+                        val completedCount = list.count { it.status == QueueTaskStatus.COMPLETED }
+                        Triple(active.size, avgPct, completedCount)
                     }
                     .distinctUntilChanged()
-            }.collectAsState(initial = 0)
+            }.collectAsState(initial = Triple(0, 0f, 0))
+
+            val activeQueueCount = queueSummary.first
+            val activeQueueProgress = queueSummary.second
+            val completedCount = queueSummary.third
+
+            var prevCompleted by remember { mutableIntStateOf(0) }
+            LaunchedEffect(completedCount) {
+                if (completedCount > prevCompleted) {
+                    StowHaptics.successPulse(rootView)
+                }
+                prevCompleted = completedCount
+            }
+
             val systemDark = isSystemInDarkTheme()
             val darkTheme = when (settingsState.themeMode) {
                 "LIGHT" -> false
@@ -153,7 +181,6 @@ class MainActivity : FragmentActivity() {
                 else -> systemDark
             }
 
-            // Prevent Recents screenshots & screen capture when Biometric Vault Lock is active
             LaunchedEffect(settingsState.vaultLockEnabled) {
                 if (settingsState.vaultLockEnabled) {
                     window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -198,82 +225,135 @@ class MainActivity : FragmentActivity() {
                 amoledDark = settingsState.amoledDark,
                 dynamicColor = settingsState.dynamicColor
             ) {
+                // Cleaner 3-Tab Architecture: 0 = STOW, 1 = QUEUE, 2 = VAULT; Settings opens via top-right gear!
                 var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+                var showSettings by rememberSaveable { mutableStateOf(false) }
                 val vaultUnlocked by vaultUnlockedFlow.collectAsState()
                 val snackbarHostState = remember { SnackbarHostState() }
 
-                Scaffold(
-                    modifier = Modifier.fillMaxSize(),
-                    containerColor = MaterialTheme.colorScheme.background,
-                    snackbarHost = { StowFloatingSnackbarHost(hostState = snackbarHostState) },
-                    bottomBar = {
-                        StowFloatingBottomBar(
-                            selectedTab = selectedTab,
-                            activeQueueCount = activeQueueCount,
-                            onSelectTab = { selectedTab = it }
-                        )
-                    }
-                ) { innerPadding ->
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(innerPadding)
-                    ) {
-                        AnimatedContent(
-                            targetState = selectedTab,
-                            transitionSpec = {
-                                fadeIn(animationSpec = tween(200)) togetherWith fadeOut(animationSpec = tween(140))
-                            },
-                            label = "tab_transition"
-                        ) { tab ->
-                            when (tab) {
-                                0 -> HomeScreen(
-                                    viewModel = homeViewModel,
-                                    libraryViewModel = libraryViewModel,
-                                    snackbarHostState = snackbarHostState,
-                                    clipboardSuggestion = clipboardSuggestion,
-                                    onUseClipboardSuggestion = { url ->
-                                        clipboardSuggestionFlow.value = null
-                                        lastAutoPastedClip = url
-                                        homeViewModel.onPaste(url)
-                                    },
-                                    onDismissClipboardSuggestion = {
-                                        lastAutoPastedClip = clipboardSuggestion
-                                        clipboardSuggestionFlow.value = null
-                                    },
-                                    onOpenQueue = { selectedTab = 1 },
-                                    onOpenLibrary = { selectedTab = 2 },
-                                    onOpenSettings = { selectedTab = 3 },
-                                    onUpdateYtDlp = {
-                                        selectedTab = 3
-                                        settingsViewModel.updateYtDlpEngine()
-                                    }
-                                )
-                                1 -> QueueScreen(homeViewModel = homeViewModel)
-                                2 -> {
-                                    if (settingsState.vaultLockEnabled && !vaultUnlocked) {
-                                        VaultLockedView(
-                                            onUnlockClick = {
-                                                authenticateVault { vaultUnlockedFlow.value = true }
-                                            }
-                                        )
-                                    } else {
-                                        LibraryScreen(
-                                            viewModel = libraryViewModel,
-                                            snackbarHostState = snackbarHostState,
-                                            onRedownloadUrl = { sourceUrl ->
-                                                selectedTab = 0
-                                                homeViewModel.redownloadSourceUrl(sourceUrl)
-                                            }
-                                        )
-                                    }
+                BackHandler(enabled = showSettings) {
+                    showSettings = false
+                }
+
+                Box(modifier = Modifier.fillMaxSize()) {
+                    Scaffold(
+                        modifier = Modifier.fillMaxSize(),
+                        containerColor = MaterialTheme.colorScheme.background,
+                        snackbarHost = { StowFloatingSnackbarHost(hostState = snackbarHostState) },
+                        bottomBar = {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .navigationBarsPadding()
+                            ) {
+                                // Spotify-style Docked Audio Mini-Player floats right above the 3-tab capsule!
+                                AnimatedVisibility(
+                                    visible = audioState.activeItem != null,
+                                    enter = fadeIn() + expandVertically(),
+                                    exit = fadeOut() + shrinkVertically()
+                                ) {
+                                    DockedAudioMiniPlayer(
+                                        state = audioState,
+                                        onTogglePlayPause = { audioController.togglePlayPause() },
+                                        onCycleSpeed = { audioController.cycleSpeed() },
+                                        onDismiss = { audioController.stopAndDismiss() },
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                                    )
                                 }
-                                3 -> SettingsScreen(
-                                    viewModel = settingsViewModel,
-                                    libraryViewModel = libraryViewModel,
-                                    snackbarHostState = snackbarHostState
+
+                                StowFloatingBottomBar(
+                                    selectedTab = selectedTab,
+                                    activeQueueCount = activeQueueCount,
+                                    activeQueueProgress = activeQueueProgress,
+                                    onSelectTab = { selectedTab = it }
                                 )
                             }
+                        }
+                    ) { innerPadding ->
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(top = innerPadding.calculateTopPadding())
+                        ) {
+                            AnimatedContent(
+                                targetState = selectedTab,
+                                transitionSpec = {
+                                    fadeIn(animationSpec = tween(200)) togetherWith fadeOut(animationSpec = tween(140))
+                                },
+                                label = "tab_transition"
+                            ) { tab ->
+                                when (tab) {
+                                    0 -> HomeScreen(
+                                        viewModel = homeViewModel,
+                                        libraryViewModel = libraryViewModel,
+                                        snackbarHostState = snackbarHostState,
+                                        clipboardSuggestion = clipboardSuggestion,
+                                        onUseClipboardSuggestion = { url ->
+                                            clipboardSuggestionFlow.value = null
+                                            lastAutoPastedClip = url
+                                            homeViewModel.onPaste(url)
+                                        },
+                                        onDismissClipboardSuggestion = {
+                                            lastAutoPastedClip = clipboardSuggestion
+                                            clipboardSuggestionFlow.value = null
+                                        },
+                                        onOpenQueue = { selectedTab = 1 },
+                                        onOpenLibrary = { selectedTab = 2 },
+                                        onOpenSettings = { showSettings = true },
+                                        onUpdateYtDlp = {
+                                            showSettings = true
+                                            settingsViewModel.updateYtDlpEngine()
+                                        },
+                                        onPlayAudio = { item -> audioController.playItem(item) },
+                                        hasMiniPlayer = audioState.activeItem != null
+                                    )
+                                    1 -> QueueScreen(
+                                        homeViewModel = homeViewModel,
+                                        onOpenSettings = { showSettings = true }
+                                    )
+                                    2 -> {
+                                        if (settingsState.vaultLockEnabled && !vaultUnlocked) {
+                                            VaultLockedView(
+                                                onUnlockClick = {
+                                                    authenticateVault { vaultUnlockedFlow.value = true }
+                                                }
+                                            )
+                                        } else {
+                                            LibraryScreen(
+                                                viewModel = libraryViewModel,
+                                                snackbarHostState = snackbarHostState,
+                                                onRedownloadUrl = { sourceUrl ->
+                                                    selectedTab = 0
+                                                    homeViewModel.redownloadSourceUrl(sourceUrl)
+                                                },
+                                                onOpenSettings = { showSettings = true },
+                                                onPlayAudio = { item -> audioController.playItem(item) }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Clean Slide-In Settings Sheet Overlay triggered from top-right gear button
+                    AnimatedVisibility(
+                        visible = showSettings,
+                        enter = slideInVertically(initialOffsetY = { it / 6 }) + fadeIn(tween(180)),
+                        exit = slideOutVertically(targetOffsetY = { it / 6 }) + fadeOut(tween(150))
+                    ) {
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .statusBarsPadding(),
+                            color = MaterialTheme.colorScheme.background
+                        ) {
+                            SettingsScreen(
+                                viewModel = settingsViewModel,
+                                libraryViewModel = libraryViewModel,
+                                snackbarHostState = snackbarHostState,
+                                onBack = { showSettings = false }
+                            )
                         }
                     }
 
@@ -298,7 +378,6 @@ class MainActivity : FragmentActivity() {
 
     override fun onStop() {
         super.onStop()
-        // Automatically re-lock Biometric Vault whenever Stow moves to background
         vaultUnlockedFlow.value = false
     }
 
@@ -331,7 +410,7 @@ class MainActivity : FragmentActivity() {
             }
         )
         val promptInfo = BiometricPrompt.PromptInfo.Builder()
-            .setTitle("Unlock Stow Library")
+            .setTitle("Unlock Stow Vault")
             .setSubtitle("Verify your identity to access saved media")
             .setAllowedAuthenticators(authenticators)
             .build()
@@ -351,7 +430,6 @@ class MainActivity : FragmentActivity() {
             homeViewModel.onPaste(url)
         } else if (url != lastAutoPastedClip) {
             clipboardSuggestionFlow.value = url
-            // Speculatively warm metadata cache for known media links so tapping the banner is instant!
             if (isKnownMediaLink && !settings.incognitoMode) {
                 homeViewModel.prefetchUrl(url)
             }
@@ -359,76 +437,72 @@ class MainActivity : FragmentActivity() {
     }
 }
 
+/**
+ * Razor-clean 3-Tab Floating Pill Bottom Navigation (`STOW`, `QUEUE`, `VAULT`) with a
+ * live circular progress ring around the Queue icon whenever downloads are active.
+ */
 @Composable
 private fun StowFloatingBottomBar(
     selectedTab: Int,
     activeQueueCount: Int,
+    activeQueueProgress: Float,
     onSelectTab: (Int) -> Unit
 ) {
-    val haptics = LocalHapticFeedback.current
+    val view = LocalView.current
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .padding(horizontal = 16.dp, vertical = 10.dp)
     ) {
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)),
-            shadowElevation = 10.dp
+            shape = RoundedCornerShape(26.dp),
+            color = StowCharcoal,
+            border = BorderStroke(1.dp, StowGunmetal),
+            shadowElevation = 12.dp
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 StowNavItem(
                     label = "STOW",
                     icon = if (selectedTab == 0) Icons.Filled.Download else Icons.Outlined.Download,
                     selected = selectedTab == 0,
-                    badgeCount = 0,
+                    activeQueueCount = 0,
+                    queueProgress = 0f,
                     onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        StowHaptics.tick(view)
                         onSelectTab(0)
                     },
-                    modifier = Modifier.weight(if (selectedTab == 0) 1.55f else 1f)
+                    modifier = Modifier.weight(if (selectedTab == 0) 1.35f else 1f)
                 )
                 StowNavItem(
                     label = "QUEUE",
                     icon = if (selectedTab == 1) Icons.Filled.Queue else Icons.Outlined.Queue,
                     selected = selectedTab == 1,
-                    badgeCount = activeQueueCount,
+                    activeQueueCount = activeQueueCount,
+                    queueProgress = activeQueueProgress,
                     onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        StowHaptics.tick(view)
                         onSelectTab(1)
                     },
-                    modifier = Modifier.weight(if (selectedTab == 1) 1.65f else 1f)
+                    modifier = Modifier.weight(if (selectedTab == 1) 1.35f else 1f)
                 )
                 StowNavItem(
-                    label = "LIBRARY",
+                    label = "VAULT",
                     icon = if (selectedTab == 2) Icons.Filled.PhotoLibrary else Icons.Outlined.PhotoLibrary,
                     selected = selectedTab == 2,
-                    badgeCount = 0,
+                    activeQueueCount = 0,
+                    queueProgress = 0f,
                     onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        StowHaptics.tick(view)
                         onSelectTab(2)
                     },
-                    modifier = Modifier.weight(if (selectedTab == 2) 1.75f else 1f)
-                )
-                StowNavItem(
-                    label = "SETTINGS",
-                    icon = if (selectedTab == 3) Icons.Filled.Settings else Icons.Outlined.Settings,
-                    selected = selectedTab == 3,
-                    badgeCount = 0,
-                    onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onSelectTab(3)
-                    },
-                    modifier = Modifier.weight(if (selectedTab == 3) 1.85f else 1f)
+                    modifier = Modifier.weight(if (selectedTab == 2) 1.35f else 1f)
                 )
             }
         }
@@ -440,92 +514,127 @@ private fun StowNavItem(
     label: String,
     icon: ImageVector,
     selected: Boolean,
-    badgeCount: Int,
+    activeQueueCount: Int,
+    queueProgress: Float,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val bgColor by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.secondary else Color.Transparent,
-        animationSpec = tween(200),
+        targetValue = if (selected) StowVermilion else Color.Transparent,
+        animationSpec = tween(180),
         label = "nav_bg"
     )
+    val contentColor by animateColorAsState(
+        targetValue = if (selected) StowOnVermilion else StowInkMutedOnDark,
+        animationSpec = tween(180),
+        label = "nav_fg"
+    )
+
     Surface(
         modifier = modifier
-            .padding(horizontal = 3.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .height(44.dp)
+            .clip(RoundedCornerShape(20.dp))
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(20.dp),
         color = bgColor
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = if (selected) MaterialTheme.colorScheme.onSecondary else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp)
-            )
-            if (selected) {
-                Spacer(modifier = Modifier.width(5.dp))
-                Text(
-                    text = if (badgeCount > 0) "$label $badgeCount" else label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSecondary,
-                    maxLines = 1
-                )
-            } else if (badgeCount > 0) {
-                Spacer(modifier = Modifier.width(4.dp))
-                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondary) {
+            if (activeQueueCount > 0) {
+                Box(
+                    modifier = Modifier.size(22.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (queueProgress > 0.02f) {
+                        CircularProgressIndicator(
+                            progress = { queueProgress },
+                            modifier = Modifier.size(22.dp),
+                            strokeWidth = 2.dp,
+                            color = if (selected) StowOnVermilion else StowVermilion,
+                            trackColor = if (selected) StowOnVermilion.copy(alpha = 0.28f) else StowGunmetal
+                        )
+                    } else {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(22.dp),
+                            strokeWidth = 2.dp,
+                            color = if (selected) StowOnVermilion else StowVermilion
+                        )
+                    }
                     Text(
-                        text = "$badgeCount",
+                        text = activeQueueCount.coerceAtMost(9).toString(),
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSecondary,
-                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                        color = if (selected) StowOnVermilion else StowInkOnDark
                     )
                 }
+            } else {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    tint = contentColor,
+                    modifier = Modifier.size(19.dp)
+                )
             }
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = contentColor,
+                maxLines = 1,
+                softWrap = false
+            )
         }
     }
 }
 
 @Composable
 private fun VaultLockedView(onUnlockClick: () -> Unit) {
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp, vertical = 20.dp),
-        verticalArrangement = Arrangement.Center
+            .padding(24.dp),
+        contentAlignment = Alignment.Center
     ) {
         StowDarkBlock {
-            Surface(
-                shape = CircleShape,
-                color = StowLavender,
-                modifier = Modifier.size(52.dp)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Icon(
-                    imageVector = Icons.Default.Lock,
-                    contentDescription = null,
-                    tint = StowPineDark,
-                    modifier = Modifier.padding(14.dp)
+                Surface(
+                    shape = CircleShape,
+                    color = StowVermilion,
+                    modifier = Modifier.size(56.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Lock,
+                        contentDescription = null,
+                        tint = StowOnVermilion,
+                        modifier = Modifier.padding(15.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+                Text(
+                    text = "Vault locked",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = StowInkOnDark
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Authenticate with biometrics or device PIN to view your saved media.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = StowInkMutedOnDark
+                )
+                Spacer(modifier = Modifier.height(20.dp))
+                StowActionButton(
+                    text = "Unlock Vault",
+                    onClick = onUnlockClick,
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
-            Spacer(modifier = Modifier.height(16.dp))
-            Text("Vault locked.", style = MaterialTheme.typography.headlineLarge, color = StowInkOnDark)
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = "Verify your identity to access your saved media.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = StowInkMutedOnDark
-            )
         }
-        Spacer(modifier = Modifier.height(14.dp))
-        StowActionButton(
-            text = "Unlock Library",
-            onClick = onUnlockClick,
-            modifier = Modifier.fillMaxWidth()
-        )
     }
 }

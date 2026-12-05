@@ -23,6 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.Refresh
@@ -68,6 +69,7 @@ import com.cleansaver.app.ui.theme.ErrorRedDark
 import com.cleansaver.app.ui.theme.StowInkMutedOnDark
 import com.cleansaver.app.ui.theme.StowInkOnDark
 import com.cleansaver.app.ui.theme.StowLavender
+import com.cleansaver.app.ui.theme.StowOnVermilion
 import com.cleansaver.app.ui.theme.StowPineDark
 import com.cleansaver.app.ui.theme.StowPineElevated
 import com.cleansaver.app.ui.theme.StowPineMuted
@@ -80,7 +82,8 @@ import kotlinx.coroutines.launch
 fun SettingsScreen(
     viewModel: SettingsViewModel,
     libraryViewModel: LibraryViewModel,
-    snackbarHostState: SnackbarHostState
+    snackbarHostState: SnackbarHostState,
+    onBack: (() -> Unit)? = null
 ) {
     val state by viewModel.uiState.collectAsState()
     val libraryState by libraryViewModel.uiState.collectAsState()
@@ -134,7 +137,21 @@ fun SettingsScreen(
     ) {
         StowCanvasHeader(
             title = "SETTINGS",
-            badgeText = "V${state.appVersion}"
+            badgeText = "V${state.appVersion}",
+            trailingAction = onBack?.let { back ->
+                {
+                    TextButton(onClick = back) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back",
+                            tint = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("DONE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onBackground)
+                    }
+                }
+            }
         )
 
         // Block 1: Appearance & Automation
@@ -260,7 +277,7 @@ fun SettingsScreen(
                     onClick = { viewModel.setCustomAlbumName(albumDraft) },
                     enabled = albumDraft.trim() != state.customAlbumName && albumDraft.isNotBlank(),
                     shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = StowLavender, contentColor = StowPineDark),
+                    colors = ButtonDefaults.buttonColors(containerColor = StowLavender, contentColor = StowOnVermilion),
                     elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
                 ) {
                     Text("SAVE", style = MaterialTheme.typography.labelSmall)
@@ -329,7 +346,7 @@ fun SettingsScreen(
                     },
                     enabled = customArgsDraft.trim() != state.customYtDlpArgs,
                     shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = StowLavender, contentColor = StowPineDark),
+                    colors = ButtonDefaults.buttonColors(containerColor = StowLavender, contentColor = StowOnVermilion),
                     elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
                 ) {
                     Text("SAVE", style = MaterialTheme.typography.labelSmall)
@@ -385,7 +402,7 @@ fun SettingsScreen(
                                 shape = RoundedCornerShape(10.dp),
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = StowLavender,
-                                    selectedLabelColor = StowPineDark,
+                                    selectedLabelColor = StowOnVermilion,
                                     containerColor = StowPineElevated,
                                     labelColor = StowInkMutedOnDark
                                 )
@@ -445,7 +462,7 @@ fun SettingsScreen(
                 Button(
                     onClick = { showCookieGenerator = true },
                     shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = StowLavender, contentColor = StowPineDark),
+                    colors = ButtonDefaults.buttonColors(containerColor = StowLavender, contentColor = StowOnVermilion),
                     elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
                     modifier = Modifier.weight(1f)
                 ) {
@@ -541,11 +558,11 @@ fun SettingsScreen(
                             .fillMaxWidth()
                             .height(48.dp),
                         shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = StowLavender, contentColor = StowPineDark),
+                        colors = ButtonDefaults.buttonColors(containerColor = StowLavender, contentColor = StowOnVermilion),
                         elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
                     ) {
                         if (state.isUpdatingYtDlp) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = StowPineDark)
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = StowOnVermilion)
                             Spacer(modifier = Modifier.width(8.dp))
                             Text("UPDATING YT-DLP...", style = MaterialTheme.typography.labelLarge)
                         } else {

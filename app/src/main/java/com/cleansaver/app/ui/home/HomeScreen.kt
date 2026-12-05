@@ -1,9 +1,5 @@
 package com.cleansaver.app.ui.home
 
-import android.content.ClipData
-import android.content.ClipDescription
-import android.content.ClipboardManager
-import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
@@ -18,12 +14,14 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -41,12 +39,10 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentPaste
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -55,7 +51,6 @@ import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SnackbarHostState
@@ -75,18 +70,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.cleansaver.app.core.error.AppErrorMapper
 import com.cleansaver.app.core.util.AndroidIntentHelper
 import com.cleansaver.app.core.util.FormatUtils
+import com.cleansaver.app.core.util.StowHaptics
 import com.cleansaver.app.data.engine.QueueTaskStatus
 import com.cleansaver.app.data.local.DownloadedMediaEntity
 import com.cleansaver.app.domain.model.AppError
@@ -104,18 +101,21 @@ import com.cleansaver.app.ui.components.StowDarkBlock
 import com.cleansaver.app.ui.components.StowExtractionShimmerBlock
 import com.cleansaver.app.ui.components.StowLavenderBadge
 import com.cleansaver.app.ui.components.StowSegmentedProgressBar
+import com.cleansaver.app.ui.components.StowTactileBackground
 import com.cleansaver.app.ui.home.components.ActiveDownloadBanner
 import com.cleansaver.app.ui.home.components.ClipboardSuggestionBanner
 import com.cleansaver.app.ui.home.components.HomeErrorCard
 import com.cleansaver.app.ui.library.LibraryViewModel
 import com.cleansaver.app.ui.theme.ErrorRedDark
+import com.cleansaver.app.ui.theme.StowCharcoal
+import com.cleansaver.app.ui.theme.StowGraphite
+import com.cleansaver.app.ui.theme.StowGunmetal
 import com.cleansaver.app.ui.theme.StowInkMutedOnDark
 import com.cleansaver.app.ui.theme.StowInkOnDark
-import com.cleansaver.app.ui.theme.StowLavender
-import com.cleansaver.app.ui.theme.StowPineDark
-import com.cleansaver.app.ui.theme.StowPineElevated
-import com.cleansaver.app.ui.theme.StowPineMuted
+import com.cleansaver.app.ui.theme.StowOnVermilion
+import com.cleansaver.app.ui.theme.StowVermilion
 import com.cleansaver.app.ui.theme.SuccessGreenDark
+import com.cleansaver.app.ui.theme.platformAuraColor
 import kotlinx.coroutines.launch
 
 @Composable
@@ -129,7 +129,9 @@ fun HomeScreen(
     onOpenQueue: () -> Unit = {},
     onOpenLibrary: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
-    onUpdateYtDlp: () -> Unit = {}
+    onUpdateYtDlp: () -> Unit = {},
+    onPlayAudio: (DownloadedMediaEntity) -> Unit = {},
+    hasMiniPlayer: Boolean = false
 ) {
     val state by viewModel.uiState.collectAsState()
     val libraryState by libraryViewModel.uiState.collectAsState()
@@ -137,8 +139,9 @@ fun HomeScreen(
     val presets by viewModel.presets.collectAsState()
     val defaultVideoContainer by viewModel.defaultVideoContainer.collectAsState()
     val subtitleLang by viewModel.subtitleLang.collectAsState()
+
     val context = LocalContext.current
-    val haptics = LocalHapticFeedback.current
+    val view = LocalView.current
     val keyboard = LocalSoftwareKeyboardController.current
     val scope = rememberCoroutineScope()
 
@@ -149,11 +152,17 @@ fun HomeScreen(
     }
 
     val detectedPlatform = remember(state.inputUrl) { FormatUtils.detectPlatformLabel(state.inputUrl) }
+    val clipboardPlatform = remember(clipboardSuggestion) {
+        clipboardSuggestion?.let { FormatUtils.detectPlatformLabel(it) }
+    }
+    val activeAuraColor = remember(detectedPlatform, clipboardPlatform) {
+        val label = detectedPlatform ?: clipboardPlatform
+        if (label != null) platformAuraColor(label) else Color.Transparent
+    }
 
     var previewCandidate by remember { mutableStateOf<MediaCandidate?>(null) }
     var previewRecentItem by remember { mutableStateOf<DownloadedMediaEntity?>(null) }
 
-    // One-shot UI side effects (snackbars) via SharedFlow
     LaunchedEffect(Unit) {
         viewModel.effects.collect { effect ->
             when (effect) {
@@ -170,642 +179,644 @@ fun HomeScreen(
     }
 
     fun copyWithSnackbar(label: String, text: String) {
-        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        StowHaptics.tick(view)
         AndroidIntentHelper.copyToClipboard(context, label, text)
         scope.launch { snackbarHostState.showSnackbar("$label copied to clipboard") }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 104.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        // 1. Lightweight Canvas-Direct Swiss Top Header with Micro-Reel Brand Mark
-        StowCanvasHeader(
-            title = "STOW®",
-            badgeText = "YT-DLP · 1000+",
-            showBrandMark = true
-        )
+    val dockBottomPadding = if (hasMiniPlayer) 160.dp else 94.dp
 
-        // 2. Smart Clipboard Detection Pill
-        AnimatedVisibility(
-            visible = !clipboardSuggestion.isNullOrBlank() && state.inputUrl.isBlank(),
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically()
-        ) {
-            clipboardSuggestion?.let { clipUrl ->
-                ClipboardSuggestionBanner(
-                    url = clipUrl,
-                    onUse = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onUseClipboardSuggestion(clipUrl)
-                    },
-                    onDismiss = onDismissClipboardSuggestion
-                )
-            }
-        }
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Tactile Hardware Dot-Matrix Canvas + Live Platform Aura
+        StowTactileBackground(auraColor = activeAuraColor)
 
-        // 3. Single Hero Dark Modular Block
-        StowDarkBlock {
-            Text(
-                text = "Save anything,\nanywhere.",
-                style = MaterialTheme.typography.headlineLarge,
-                color = StowInkOnDark
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = "YouTube · Instagram · TikTok · X · Reddit · 1,000+ sites",
-                style = MaterialTheme.typography.bodySmall,
-                color = StowInkMutedOnDark
-            )
-
-            Spacer(modifier = Modifier.height(18.dp))
-
-            OutlinedTextField(
-                value = state.inputUrl,
-                onValueChange = { viewModel.onUrlChanged(it) },
-                placeholder = {
-                    Text(
-                        text = "Paste any video or audio URL...",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = StowInkMutedOnDark
-                    )
-                },
-                trailingIcon = {
-                    if (state.inputUrl.isNotEmpty()) {
-                        IconButton(onClick = { viewModel.onUrlChanged("") }) {
-                            Icon(Icons.Default.Clear, contentDescription = "Clear", tint = StowInkMutedOnDark, modifier = Modifier.size(18.dp))
-                        }
-                    } else {
-                        Surface(
-                            modifier = Modifier
-                                .padding(end = 6.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable {
-                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    val text = AndroidIntentHelper.readClipboardText(context)
-                                    if (text.isNotBlank()) {
-                                        viewModel.onPaste(text)
-                                    }
-                                },
-                            shape = RoundedCornerShape(10.dp),
-                            color = StowLavender
-                        ) {
-                            Text(
-                                text = "PASTE",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = StowPineDark,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                            )
-                        }
-                    }
-                },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                keyboardActions = KeyboardActions(
-                    onGo = {
-                        keyboard?.hide()
-                        viewModel.onExtract()
-                    }
-                ),
-                minLines = 1,
-                maxLines = 3,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = StowInkOnDark,
-                    unfocusedTextColor = StowInkOnDark,
-                    cursorColor = StowLavender,
-                    focusedBorderColor = StowLavender,
-                    unfocusedBorderColor = StowPineMuted,
-                    focusedContainerColor = StowPineElevated,
-                    unfocusedContainerColor = StowPineElevated
-                )
-            )
-
-            // Live Platform Detection Pill inside Hero Block
-            AnimatedVisibility(visible = detectedPlatform != null) {
-                detectedPlatform?.let { platform ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        StowLavenderBadge(text = platform)
-                        Text(
-                            text = "Ready to fetch formats",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = StowInkMutedOnDark
-                        )
-                    }
-                }
-            }
-        }
-
-        // 4. Light-Canvas Contrast Action Strip
-        Row(
+        // Upper Scrollable Editorial Canvas
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = dockBottomPadding + 148.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                StowDarkBadge(text = if (state.isExtracting) "FETCHING FORMATS" else "100% ON-DEVICE")
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = state.extractionStatus
-                        ?: if (state.inputUrl.isBlank()) "Paste or share any link" else "Tap fetch to pick quality",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            StowActionButton(
-                text = if (state.isValidating || state.isExtracting) "Fetching" else "Fetch",
-                onClick = {
-                    keyboard?.hide()
-                    viewModel.onExtract()
-                },
-                enabled = state.inputUrl.isNotBlank(),
-                isLoading = state.isValidating || state.isExtracting
+            // 1. Minimal Hardware Top Bar with Nightly LED & Settings Gear
+            StowCanvasHeader(
+                title = "STOW®",
+                badgeText = "NIGHTLY",
+                showBrandMark = true,
+                showLiveDot = true,
+                onOpenSettings = onOpenSettings
             )
 
-            // 1-Tap Reusable Download Presets when a URL is present
-            AnimatedVisibility(visible = state.inputUrl.isNotBlank() && !state.isExtracting) {
-                Row(
-                    modifier = Modifier
-                        .padding(top = 10.dp)
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    presets.forEach { preset ->
-                        Surface(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable {
-                                    keyboard?.hide()
-                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    viewModel.onQuickPreset(preset)
-                                },
-                            shape = RoundedCornerShape(10.dp),
-                            color = StowPineElevated,
-                            border = BorderStroke(1.dp, StowPineMuted)
-                        ) {
-                            Text(
-                                text = "⚡ ${preset.name.uppercase()}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = StowInkOnDark,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // Shimmer Skeleton while Fetching (with 1-tap Cancel)
-        AnimatedVisibility(
-            visible = state.isValidating || state.isExtracting,
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically()
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                StowExtractionShimmerBlock(
-                    stageLabel = state.extractionStatus?.uppercase() ?: "FETCHING FORMATS"
+            // 2. Crisp Unboxed Editorial Headline
+            Column(modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp)) {
+                Text(
+                    text = "Drop a link.\nKeep it forever.",
+                    style = MaterialTheme.typography.displaySmall.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        lineHeight = 38.sp
+                    ),
+                    color = MaterialTheme.colorScheme.onBackground
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
-                ) {
-                    TextButton(onClick = { viewModel.cancelFetch() }) {
-                        Text(
-                            text = "CANCEL FETCH",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f)
-                        )
-                    }
-                }
-            }
-        }
-
-        // Error Block
-        AnimatedVisibility(
-            visible = state.error != null,
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically()
-        ) {
-            state.error?.let { err ->
-                HomeErrorCard(
-                    error = err,
-                    onUpdateYtDlp = {
-                        viewModel.dismissError()
-                        onUpdateYtDlp()
-                    },
-                    onOpenSettings = {
-                        viewModel.dismissError()
-                        onOpenSettings()
-                    },
-                    onRetry = { viewModel.onExtract() },
-                    onDismiss = { viewModel.dismissError() }
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "YOUTUBE · INSTAGRAM · TIKTOK · X · REDDIT · 1,000+ SITES",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.52f)
                 )
             }
-        }
 
-        // 5. Single Live Active Download Card (only when a download is running)
-        AnimatedVisibility(
-            visible = activeTask != null,
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically()
-        ) {
-            activeTask?.let { task ->
-                ActiveDownloadBanner(task = task, onOpenQueue = onOpenQueue)
+            // 3. Floating Smart Clipboard Card (with instant FETCH / MP3 / 720P)
+            AnimatedVisibility(
+                visible = !clipboardSuggestion.isNullOrBlank() && state.inputUrl.isBlank(),
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically()
+            ) {
+                clipboardSuggestion?.let { clipUrl ->
+                    ClipboardSuggestionBanner(
+                        url = clipUrl,
+                        onUse = { onUseClipboardSuggestion(clipUrl) },
+                        onQuickMp3 = {
+                            onDismissClipboardSuggestion()
+                            viewModel.onUrlChanged(clipUrl)
+                            viewModel.onQuickExtract("AUDIO_MP3")
+                        },
+                        onQuick720p = {
+                            onDismissClipboardSuggestion()
+                            viewModel.onUrlChanged(clipUrl)
+                            viewModel.onQuickExtract("VIDEO_720")
+                        },
+                        onDismiss = onDismissClipboardSuggestion
+                    )
+                }
             }
-        }
 
-        // 6. Lightweight Canvas-Direct "Recently Stowed" 3-Tile Strip (Zero Heavy Box Clutter)
-        if (state.extractedCandidates.isEmpty() && !state.isExtracting && !state.isValidating) {
-            val recents = libraryState.items.take(3)
-            if (recents.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "RECENTLY STOWED",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
-                        )
-                        Text(
-                            text = "LIBRARY (${libraryState.totalCount}) →",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onBackground,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable(onClick = onOpenLibrary)
-                                .padding(horizontal = 6.dp, vertical = 4.dp)
-                        )
-                    }
-
+            // 4. Shimmer Skeleton while Fetching (with 1-tap Cancel)
+            AnimatedVisibility(
+                visible = state.isValidating || state.isExtracting,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically()
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    StowExtractionShimmerBlock(
+                        stageLabel = state.extractionStatus?.uppercase() ?: "FETCHING FORMATS"
+                    )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.End
                     ) {
-                        recents.forEach { item ->
-                            val isAudio = item.mediaType == "AUDIO"
-                            Surface(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .aspectRatio(4f / 5f)
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .clickable {
-                                        previewRecentItem = item
-                                    },
-                                shape = RoundedCornerShape(16.dp),
-                                color = StowPineElevated
-                            ) {
-                                Box(modifier = Modifier.fillMaxSize()) {
-                                    if (isAudio) {
-                                        Icon(
-                                            imageVector = Icons.Default.AudioFile,
-                                            contentDescription = item.title,
-                                            tint = StowLavender,
-                                            modifier = Modifier
-                                                .size(28.dp)
-                                                .align(Alignment.Center)
-                                        )
-                                    } else {
-                                        AsyncImage(
-                                            model = Uri.parse(item.mediaStoreUri),
-                                            contentDescription = item.title,
-                                            modifier = Modifier.fillMaxSize(),
-                                            contentScale = ContentScale.Crop
-                                        )
-                                    }
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(54.dp)
-                                            .align(Alignment.BottomCenter)
-                                            .background(
-                                                Brush.verticalGradient(
-                                                    listOf(Color.Transparent, StowPineDark.copy(alpha = 0.9f))
-                                                )
-                                            )
-                                    )
-                                    Text(
-                                        text = item.title.ifBlank { item.fileName.substringBeforeLast('.') },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = StowInkOnDark,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier
-                                            .align(Alignment.BottomStart)
-                                            .padding(horizontal = 8.dp, vertical = 7.dp)
-                                    )
-                                }
-                            }
-                        }
-                        repeat((3 - recents.size).coerceAtLeast(0)) {
-                            Spacer(modifier = Modifier.weight(1f))
+                        TextButton(onClick = { viewModel.cancelFetch() }) {
+                            Text(
+                                text = "CANCEL FETCH",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f)
+                            )
                         }
                     }
                 }
-            } else {
-                // Clean, breathable capability pills on first launch
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    listOf("UP TO 4K MP4", "MP3 / M4A AUDIO", "ZERO ADS").forEach { tag ->
-                        Surface(
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(12.dp),
-                            color = Color.Transparent,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.onBackground.copy(alpha = 0.14f))
+            }
+
+            // 5. Error Block
+            AnimatedVisibility(
+                visible = state.error != null,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically()
+            ) {
+                state.error?.let { err ->
+                    HomeErrorCard(
+                        error = err,
+                        onUpdateYtDlp = {
+                            viewModel.dismissError()
+                            onUpdateYtDlp()
+                        },
+                        onOpenSettings = {
+                            viewModel.dismissError()
+                            onOpenSettings()
+                        },
+                        onRetry = { viewModel.onExtract() },
+                        onDismiss = { viewModel.dismissError() }
+                    )
+                }
+            }
+
+            // 6. Live Active Download Banner
+            AnimatedVisibility(
+                visible = activeTask != null,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically()
+            ) {
+                activeTask?.let { task ->
+                    ActiveDownloadBanner(task = task, onOpenQueue = onOpenQueue)
+                }
+            }
+
+            // 7. Horizontal "Recently Stowed" Carousel Strip
+            if (state.extractedCandidates.isEmpty() && !state.isExtracting && !state.isValidating) {
+                val recents = libraryState.items.take(8)
+                if (recents.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 2.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Box(
-                                modifier = Modifier.padding(vertical = 10.dp),
-                                contentAlignment = Alignment.Center
+                            Text(
+                                text = "RECENTLY STOWED",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
+                            )
+                            Text(
+                                text = "VAULT (${libraryState.totalCount}) →",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = StowVermilion,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable(onClick = onOpenLibrary)
+                                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            recents.forEach { item ->
+                                val isAudio = item.mediaType == "AUDIO"
+                                Surface(
+                                    modifier = Modifier
+                                        .width(126.dp)
+                                        .height(158.dp)
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .clickable {
+                                            StowHaptics.tick(view)
+                                            if (isAudio) onPlayAudio(item) else previewRecentItem = item
+                                        },
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = StowCharcoal,
+                                    border = BorderStroke(1.dp, StowGunmetal)
+                                ) {
+                                    Box(modifier = Modifier.fillMaxSize()) {
+                                        if (isAudio) {
+                                            Icon(
+                                                imageVector = Icons.Default.AudioFile,
+                                                contentDescription = item.title,
+                                                tint = StowVermilion,
+                                                modifier = Modifier
+                                                    .size(32.dp)
+                                                    .align(Alignment.Center)
+                                            )
+                                        } else {
+                                            AsyncImage(
+                                                model = Uri.parse(item.mediaStoreUri),
+                                                contentDescription = item.title,
+                                                modifier = Modifier.fillMaxSize(),
+                                                contentScale = ContentScale.Crop
+                                            )
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(62.dp)
+                                                .align(Alignment.BottomCenter)
+                                                .background(
+                                                    Brush.verticalGradient(
+                                                        listOf(Color.Transparent, StowCharcoal.copy(alpha = 0.94f))
+                                                    )
+                                                )
+                                        )
+                                        val badge = when {
+                                            item.durationSec > 0 -> FormatUtils.formatDurationSec(item.durationSec)
+                                            isAudio -> "AUDIO"
+                                            item.mediaType == "VIDEO" -> "VIDEO"
+                                            else -> "PHOTO"
+                                        }
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = StowCharcoal.copy(alpha = 0.82f),
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .padding(7.dp)
+                                        ) {
+                                            Text(
+                                                text = badge,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = StowInkOnDark,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                        Text(
+                                            text = item.title.ifBlank { item.fileName.substringBeforeLast('.') },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = StowInkOnDark,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier
+                                                .align(Alignment.BottomStart)
+                                                .padding(horizontal = 9.dp, vertical = 8.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf("UP TO 4K MKV", "CAROUSELS", "100% LOCAL").forEach { tag ->
+                            Surface(
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(10.dp),
+                                color = Color.Transparent,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.onBackground.copy(alpha = 0.16f))
                             ) {
-                                Text(
-                                    text = tag,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
-                                    maxLines = 1
-                                )
+                                Box(
+                                    modifier = Modifier.padding(vertical = 10.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = tag,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
+                                        maxLines = 1
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
-        }
 
-        // 7. Legacy Photo / Carousel Fallback Preview
-        AnimatedVisibility(
-            visible = state.extractedCandidates.isNotEmpty(),
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically()
-        ) {
-            val pagerState = rememberPagerState(pageCount = { state.extractedCandidates.size })
+            // 8. Multi-Slide Carousel / Highlight / Gallery Preview
+            AnimatedVisibility(
+                visible = state.extractedCandidates.isNotEmpty(),
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically()
+            ) {
+                val pagerState = rememberPagerState(pageCount = { state.extractedCandidates.size })
 
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (state.extractedCandidates.size > 1) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Slide ${pagerState.currentPage + 1}/${state.extractedCandidates.size} · ${state.selectedIndices.size} selected",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                        TextButton(
-                            onClick = {
-                                if (state.selectedIndices.size == state.extractedCandidates.size) {
-                                    viewModel.deselectAllCandidates()
-                                } else {
-                                    viewModel.selectAllCandidates()
-                                }
-                            }
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (state.extractedCandidates.size > 1) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = if (state.selectedIndices.size == state.extractedCandidates.size) "DESELECT ALL" else "SELECT ALL",
+                                text = "SLIDE ${pagerState.currentPage + 1}/${state.extractedCandidates.size} · ${state.selectedIndices.size} SELECTED",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onBackground
                             )
-                        }
-                    }
-                }
-
-                HorizontalPager(
-                    state = pagerState,
-                    pageSpacing = 10.dp,
-                    modifier = Modifier.fillMaxWidth()
-                ) { pageIndex ->
-                    val candidate = state.extractedCandidates[pageIndex]
-                    val isSelected = state.selectedIndices.contains(pageIndex)
-                    val progress = state.downloadProgressMap[candidate.slideIndex]
-
-                    StowDarkBlock {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            if (state.extractedCandidates.size > 1) {
-                                Checkbox(
-                                    checked = isSelected,
-                                    onCheckedChange = { viewModel.toggleCandidateSelection(pageIndex) },
-                                    colors = CheckboxDefaults.colors(
-                                        checkedColor = StowLavender,
-                                        checkmarkColor = StowPineDark,
-                                        uncheckedColor = StowInkMutedOnDark
-                                    )
+                            TextButton(
+                                onClick = {
+                                    if (state.selectedIndices.size == state.extractedCandidates.size) {
+                                        viewModel.deselectAllCandidates()
+                                    } else {
+                                        viewModel.selectAllCandidates()
+                                    }
+                                }
+                            ) {
+                                Text(
+                                    text = if (state.selectedIndices.size == state.extractedCandidates.size) "DESELECT ALL" else "SELECT ALL",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = StowVermilion
                                 )
                             }
-                            StowLavenderBadge(
-                                text = "${candidate.platform.displayName} · ${if (candidate.mediaType == MediaType.VIDEO) "VIDEO" else "PHOTO"}"
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Text(
-                                text = candidate.creatorHandle?.let { "@$it" } ?: candidate.shortcode,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = StowInkMutedOnDark,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
                         }
+                    }
 
-                        val previewImageUrl = candidate.thumbnailUrl
-                            ?: candidate.downloadUrl.takeIf { candidate.mediaType == MediaType.IMAGE }
+                    HorizontalPager(
+                        state = pagerState,
+                        pageSpacing = 10.dp,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { index ->
+                        val candidate = state.extractedCandidates[index]
+                        val isSelected = state.selectedIndices.contains(index)
+                        val progress = state.downloadProgressMap[candidate.slideIndex]
 
-                        if (previewImageUrl != null) {
-                            Spacer(modifier = Modifier.height(12.dp))
+                        StowDarkBlock {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Checkbox(
+                                        checked = isSelected,
+                                        onCheckedChange = { viewModel.toggleCandidateSelection(index) },
+                                        colors = CheckboxDefaults.colors(
+                                            checkedColor = StowVermilion,
+                                            uncheckedColor = StowInkMutedOnDark,
+                                            checkmarkColor = StowOnVermilion
+                                        )
+                                    )
+                                    Column {
+                                        Text(
+                                            text = if (candidate.mediaType == MediaType.VIDEO) "Video" else "Photo",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = StowInkOnDark
+                                        )
+                                        Text(
+                                            text = candidate.creatorHandle?.let { "@$it" } ?: candidate.platform.displayName,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = StowInkMutedOnDark
+                                        )
+                                    }
+                                }
+                                StowLavenderBadge(text = candidate.platform.displayName)
+                            }
+
+                            Spacer(modifier = Modifier.height(10.dp))
+
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .aspectRatio(16f / 9f)
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(StowPineElevated)
-                                    .clickable { previewCandidate = candidate }
+                                    .aspectRatio(16f / 10f)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(StowGraphite)
+                                    .clickable { previewCandidate = candidate },
+                                contentAlignment = Alignment.Center
                             ) {
                                 AsyncImage(
-                                    model = previewImageUrl,
+                                    model = candidate.thumbnailUrl ?: candidate.downloadUrl,
                                     contentDescription = "Media preview",
                                     modifier = Modifier.fillMaxSize(),
                                     contentScale = ContentScale.Crop
                                 )
                                 if (candidate.mediaType == MediaType.VIDEO) {
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = StowPineDark.copy(alpha = 0.8f),
-                                        modifier = Modifier
-                                            .size(44.dp)
-                                            .align(Alignment.Center)
-                                    ) {
-                                        Icon(Icons.Default.PlayArrow, contentDescription = null, tint = StowLavender, modifier = Modifier.padding(10.dp))
+                                    Surface(shape = CircleShape, color = StowCharcoal.copy(alpha = 0.8f)) {
+                                        Icon(
+                                            imageVector = Icons.Default.PlayArrow,
+                                            contentDescription = "Preview",
+                                            tint = StowVermilion,
+                                            modifier = Modifier
+                                                .padding(10.dp)
+                                                .size(28.dp)
+                                        )
                                     }
                                 }
                             }
-                        }
 
-                        candidate.caption?.takeIf { it.isNotBlank() }?.let { caption ->
                             Spacer(modifier = Modifier.height(10.dp))
-                            val hashtags = remember(caption) { candidate.extractHashtags() }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                TextButton(onClick = { copyWithSnackbar("Caption", caption) }) {
-                                    Icon(Icons.Default.ContentCopy, contentDescription = null, tint = StowLavender, modifier = Modifier.size(14.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text("COPY CAPTION", style = MaterialTheme.typography.labelSmall, color = StowInkOnDark)
-                                }
-                                if (hashtags.isNotEmpty()) {
-                                    TextButton(onClick = { copyWithSnackbar("Hashtags", hashtags.joinToString(" ")) }) {
-                                        Icon(Icons.Default.Tag, contentDescription = null, tint = StowLavender, modifier = Modifier.size(14.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                if (candidate.mediaType == MediaType.VIDEO) {
+                                    TextButton(onClick = { viewModel.onDownloadAudio(candidate) }) {
+                                        Icon(Icons.Default.AudioFile, contentDescription = null, tint = StowVermilion, modifier = Modifier.size(15.dp))
                                         Spacer(modifier = Modifier.width(4.dp))
-                                        Text("TAGS (${hashtags.size})", style = MaterialTheme.typography.labelSmall, color = StowInkOnDark)
+                                        Text("AUDIO", style = MaterialTheme.typography.labelSmall, color = StowInkOnDark)
                                     }
-                                }
-                            }
-                        }
-
-                        if (candidate.mediaType == MediaType.VIDEO) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(
-                                    onClick = { viewModel.onDownloadAudio(candidate) },
-                                    enabled = !state.isDownloading,
-                                    shape = RoundedCornerShape(12.dp),
-                                    border = BorderStroke(1.dp, StowPineMuted)
-                                ) {
-                                    Icon(Icons.Default.AudioFile, contentDescription = null, tint = StowLavender, modifier = Modifier.size(14.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("AUDIO .M4A", style = MaterialTheme.typography.labelSmall, color = StowInkOnDark)
                                 }
                                 if (!candidate.thumbnailUrl.isNullOrBlank()) {
-                                    OutlinedButton(
-                                        onClick = { viewModel.onDownloadCover(candidate) },
-                                        enabled = !state.isDownloading,
-                                        shape = RoundedCornerShape(12.dp),
-                                        border = BorderStroke(1.dp, StowPineMuted)
-                                    ) {
-                                        Icon(Icons.Default.Image, contentDescription = null, tint = StowLavender, modifier = Modifier.size(14.dp))
-                                        Spacer(modifier = Modifier.width(6.dp))
+                                    TextButton(onClick = { viewModel.onDownloadCover(candidate) }) {
+                                        Icon(Icons.Default.Image, contentDescription = null, tint = StowVermilion, modifier = Modifier.size(15.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
                                         Text("COVER", style = MaterialTheme.typography.labelSmall, color = StowInkOnDark)
                                     }
                                 }
+                                if (!candidate.caption.isNullOrBlank()) {
+                                    TextButton(onClick = { copyWithSnackbar("Caption", candidate.caption) }) {
+                                        Icon(Icons.Default.ContentCopy, contentDescription = null, tint = StowVermilion, modifier = Modifier.size(15.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("CAPTION", style = MaterialTheme.typography.labelSmall, color = StowInkOnDark)
+                                    }
+                                }
                             }
-                        }
 
-                        if (progress != null) {
-                            Spacer(modifier = Modifier.height(12.dp))
-                            when (progress) {
-                                is DownloadProgress.Running -> StowSegmentedProgressBar(percent = progress.percent)
-                                is DownloadProgress.Completed -> {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                                            Icon(Icons.Default.CheckCircle, contentDescription = null, tint = SuccessGreenDark, modifier = Modifier.size(18.dp))
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Text("Saved · ${progress.fileName}", style = MaterialTheme.typography.bodySmall, color = SuccessGreenDark, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        }
-                                        Row {
-                                            IconButton(
-                                                onClick = {
-                                                    try {
-                                                        val viewIntent = Intent(Intent.ACTION_VIEW).apply {
-                                                            setDataAndType(Uri.parse(progress.mediaStoreUri), if (candidate.mediaType == MediaType.VIDEO) "video/*" else "image/*")
-                                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                                        }
-                                                        context.startActivity(viewIntent)
-                                                    } catch (_: Exception) {}
-                                                },
-                                                modifier = Modifier.size(30.dp)
-                                            ) {
-                                                Icon(Icons.Default.OpenInNew, contentDescription = "Open", tint = StowInkOnDark, modifier = Modifier.size(16.dp))
+                            if (progress != null) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                when (progress) {
+                                    is DownloadProgress.Running -> StowSegmentedProgressBar(percent = progress.percent)
+                                    is DownloadProgress.Completed -> {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Icon(Icons.Default.CheckCircle, contentDescription = null, tint = SuccessGreenDark, modifier = Modifier.size(16.dp))
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Text("Saved", style = MaterialTheme.typography.bodySmall, color = SuccessGreenDark)
                                             }
-                                            IconButton(
-                                                onClick = {
-                                                    try {
-                                                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                                            type = if (candidate.mediaType == MediaType.VIDEO) "video/*" else "image/*"
-                                                            putExtra(Intent.EXTRA_STREAM, Uri.parse(progress.mediaStoreUri))
-                                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                                        }
-                                                        context.startActivity(Intent.createChooser(shareIntent, "Share Media"))
-                                                    } catch (_: Exception) {}
-                                                },
-                                                modifier = Modifier.size(30.dp)
-                                            ) {
-                                                Icon(Icons.Default.Share, contentDescription = "Share", tint = StowInkOnDark, modifier = Modifier.size(16.dp))
+                                            Row {
+                                                val mime = if (candidate.mediaType == MediaType.VIDEO) "video/*" else "image/*"
+                                                IconButton(
+                                                    onClick = { AndroidIntentHelper.openMedia(context, progress.mediaStoreUri, mime) },
+                                                    modifier = Modifier.size(30.dp)
+                                                ) {
+                                                    Icon(Icons.Default.OpenInNew, contentDescription = "Open", tint = StowInkOnDark, modifier = Modifier.size(16.dp))
+                                                }
+                                                IconButton(
+                                                    onClick = { AndroidIntentHelper.shareMedia(context, progress.mediaStoreUri, mime) },
+                                                    modifier = Modifier.size(30.dp)
+                                                ) {
+                                                    Icon(Icons.Default.Share, contentDescription = "Share", tint = StowInkOnDark, modifier = Modifier.size(16.dp))
+                                                }
                                             }
                                         }
                                     }
+                                    is DownloadProgress.Failed -> Text(formatAppError(progress.error), style = MaterialTheme.typography.bodySmall, color = ErrorRedDark)
+                                    else -> {}
                                 }
-                                is DownloadProgress.Failed -> Text(formatAppError(progress.error), style = MaterialTheme.typography.bodySmall, color = ErrorRedDark)
-                                else -> {}
                             }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "${state.selectedIndices.size} slide${if (state.selectedIndices.size > 1) "s" else ""} ready",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            TextButton(
+                                onClick = {
+                                    StowHaptics.snap(view)
+                                    viewModel.enqueueSelectedCandidatesToQueue()
+                                    onOpenQueue()
+                                },
+                                enabled = state.selectedIndices.isNotEmpty()
+                            ) {
+                                Text(
+                                    text = "QUEUE STACK",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = StowVermilion
+                                )
+                            }
+                            StowActionButton(
+                                text = if (state.isDownloading) "Saving" else "Save",
+                                onClick = { viewModel.onDownload(force = false) },
+                                enabled = state.selectedIndices.isNotEmpty(),
+                                isLoading = state.isDownloading
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // =========================================================================
+        // THUMB-FIRST LOWER DROPZONE DOCK (Anchored right above the floating nav!)
+        // =========================================================================
+        Surface(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .imePadding()
+                .padding(start = 12.dp, end = 12.dp, bottom = dockBottomPadding)
+                .fillMaxWidth(),
+            shape = RoundedCornerShape(22.dp),
+            color = StowCharcoal,
+            border = BorderStroke(
+                width = 1.2.dp,
+                color = if (detectedPlatform != null) platformAuraColor(detectedPlatform) else StowGunmetal
+            ),
+            shadowElevation = 14.dp
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                // Tactile 1-Tap Preset Pills Strip
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (detectedPlatform != null) {
+                        StowLavenderBadge(text = detectedPlatform)
+                    }
+                    presets.forEach { preset ->
+                        Surface(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(9.dp))
+                                .clickable {
+                                    StowHaptics.tick(view)
+                                    keyboard?.hide()
+                                    if (state.inputUrl.isBlank()) {
+                                        val clip = AndroidIntentHelper.readClipboardText(context)
+                                        if (clip.isNotBlank()) {
+                                            viewModel.onUrlChanged(clip)
+                                            viewModel.onQuickPreset(preset)
+                                        }
+                                    } else {
+                                        viewModel.onQuickPreset(preset)
+                                    }
+                                },
+                            shape = RoundedCornerShape(9.dp),
+                            color = StowGraphite,
+                            border = BorderStroke(1.dp, StowGunmetal)
+                        ) {
+                            Text(
+                                text = "⚡ ${preset.name.uppercase()}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = StowInkOnDark,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
+                            )
                         }
                     }
                 }
 
+                // URL Input + Paste/Clear + Signal Vermilion STOW CTA
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
-                        text = "${state.selectedIndices.size} item${if (state.selectedIndices.size > 1) "s" else ""} ready",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        TextButton(
-                            onClick = { viewModel.enqueueSelectedCandidatesToQueue() },
-                            enabled = state.selectedIndices.isNotEmpty()
-                        ) {
+                    OutlinedTextField(
+                        value = state.inputUrl,
+                        onValueChange = { viewModel.onUrlChanged(it) },
+                        placeholder = {
                             Text(
-                                text = "QUEUE ALL",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onBackground
+                                text = "Paste any video, photo, or playlist link...",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = StowInkMutedOnDark,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
-                        }
-                        StowActionButton(
-                            text = if (state.isDownloading) "Saving" else "Save",
-                            onClick = { viewModel.onDownload(force = false) },
-                            enabled = state.selectedIndices.isNotEmpty(),
-                            isLoading = state.isDownloading
+                        },
+                        trailingIcon = {
+                            if (state.inputUrl.isNotEmpty()) {
+                                IconButton(
+                                    onClick = {
+                                        StowHaptics.tick(view)
+                                        viewModel.onUrlChanged("")
+                                    },
+                                    modifier = Modifier.size(30.dp)
+                                ) {
+                                    Icon(Icons.Default.Clear, contentDescription = "Clear", tint = StowInkMutedOnDark, modifier = Modifier.size(17.dp))
+                                }
+                            } else {
+                                IconButton(
+                                    onClick = {
+                                        StowHaptics.tick(view)
+                                        val text = AndroidIntentHelper.readClipboardText(context)
+                                        if (text.isNotBlank()) {
+                                            viewModel.onPaste(text)
+                                        }
+                                    },
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(Icons.Default.ContentPaste, contentDescription = "Paste", tint = StowVermilion, modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(13.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = StowInkOnDark,
+                            unfocusedTextColor = StowInkOnDark,
+                            focusedBorderColor = StowVermilion,
+                            unfocusedBorderColor = StowGunmetal,
+                            cursorColor = StowVermilion,
+                            focusedContainerColor = StowGraphite,
+                            unfocusedContainerColor = StowGraphite
+                        ),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(
+                            onDone = {
+                                keyboard?.hide()
+                                viewModel.onExtract()
+                            }
                         )
-                    }
+                    )
+
+                    StowActionButton(
+                        text = if (state.isValidating || state.isExtracting) "..." else "Stow",
+                        onClick = {
+                            keyboard?.hide()
+                            viewModel.onExtract()
+                        },
+                        enabled = state.inputUrl.isNotBlank(),
+                        isLoading = state.isValidating || state.isExtracting
+                    )
                 }
             }
         }
     }
 
-    // Seal-style Stow Swiss Format Picker Bottom Sheet
+    // Visual Quality Deck Format Picker Bottom Sheet
     state.pendingMediaInfo?.let { info ->
         FormatPickerBottomSheet(
             mediaInfo = info,
@@ -850,11 +861,11 @@ fun HomeScreen(
     if (state.showDuplicatePrompt) {
         AlertDialog(
             onDismissRequest = { viewModel.dismissDuplicatePrompt() },
-            containerColor = StowPineDark,
+            containerColor = StowCharcoal,
             title = { Text("Already stowed", style = MaterialTheme.typography.titleLarge, color = StowInkOnDark) },
             text = {
                 Text(
-                    text = "This post is already in your library. Save another copy?",
+                    text = "This post is already in your vault. Save another copy?",
                     style = MaterialTheme.typography.bodyMedium,
                     color = StowInkMutedOnDark
                 )
@@ -863,7 +874,7 @@ fun HomeScreen(
                 Button(
                     onClick = { viewModel.onDownload(force = true) },
                     shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = StowLavender, contentColor = StowPineDark),
+                    colors = ButtonDefaults.buttonColors(containerColor = StowVermilion, contentColor = StowOnVermilion),
                     elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
                 ) {
                     Text("SAVE AGAIN", style = MaterialTheme.typography.labelSmall)
@@ -874,7 +885,7 @@ fun HomeScreen(
                     Text("CANCEL", color = StowInkMutedOnDark, style = MaterialTheme.typography.labelSmall)
                 }
             },
-            shape = RoundedCornerShape(22.dp)
+            shape = RoundedCornerShape(20.dp)
         )
     }
 }

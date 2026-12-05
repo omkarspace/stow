@@ -30,6 +30,7 @@ import com.cleansaver.app.ui.theme.ErrorRedDark
 import com.cleansaver.app.ui.theme.StowInkMutedOnDark
 import com.cleansaver.app.ui.theme.StowInkOnDark
 import com.cleansaver.app.ui.theme.StowLavender
+import com.cleansaver.app.ui.theme.StowOnVermilion
 import com.cleansaver.app.ui.theme.StowPineDark
 import com.cleansaver.app.ui.theme.StowPineElevated
 import com.cleansaver.app.ui.theme.StowPineMuted
@@ -60,7 +61,7 @@ fun SettingsToggleRow(
             checked = checked,
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = StowPineDark,
+                checkedThumbColor = StowOnVermilion,
                 checkedTrackColor = StowLavender,
                 uncheckedThumbColor = StowInkMutedOnDark,
                 uncheckedTrackColor = StowPineElevated,
@@ -79,7 +80,7 @@ fun <T> SettingsChipGroup(
 ) {
     val chipColors = FilterChipDefaults.filterChipColors(
         selectedContainerColor = StowLavender,
-        selectedLabelColor = StowPineDark,
+        selectedLabelColor = StowOnVermilion,
         containerColor = StowPineElevated,
         labelColor = StowInkMutedOnDark
     )

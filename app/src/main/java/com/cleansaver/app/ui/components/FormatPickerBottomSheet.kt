@@ -12,10 +12,10 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -26,8 +26,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AudioFile
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ClosedCaption
+import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -50,23 +55,28 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.cleansaver.app.core.util.FormatUtils
+import com.cleansaver.app.core.util.StowHaptics
 import com.cleansaver.app.data.engine.StowFormatOption
 import com.cleansaver.app.data.engine.StowMediaInfo
 import com.cleansaver.app.data.engine.YtDlpEngine
 import com.cleansaver.app.ui.theme.ErrorRedDark
+import com.cleansaver.app.ui.theme.StowCharcoal
+import com.cleansaver.app.ui.theme.StowGraphite
+import com.cleansaver.app.ui.theme.StowGunmetal
 import com.cleansaver.app.ui.theme.StowInkMutedOnDark
 import com.cleansaver.app.ui.theme.StowInkOnDark
-import com.cleansaver.app.ui.theme.StowLavender
-import com.cleansaver.app.ui.theme.StowPineDark
-import com.cleansaver.app.ui.theme.StowPineElevated
-import com.cleansaver.app.ui.theme.StowPineMuted
+import com.cleansaver.app.ui.theme.StowOnVermilion
+import com.cleansaver.app.ui.theme.StowVermilion
 
 private object FormatPickerMemory {
     var lastTab: Int = 0 // 0 = VIDEO, 1 = AUDIO
@@ -75,6 +85,12 @@ private object FormatPickerMemory {
     var lastEmbedAudioThumb: Boolean = true
 }
 
+/**
+ * Visual "Quality Deck" Format Picker:
+ * - Cinematic 16:9 thumbnail hero header
+ * - Tactile 2-column quality grid (resolution, codec, file size, recommended badge)
+ * - Compact icon pills for Trim, Subtitles, Cover, Incognito, Subs Only & Thumb Only
+ */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun FormatPickerBottomSheet(
@@ -85,10 +101,10 @@ fun FormatPickerBottomSheet(
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val haptics = LocalHapticFeedback.current
+    val view = LocalView.current
     var activeTab by remember(mediaInfo.id) {
         mutableIntStateOf(if (mediaInfo.videoFormats.isEmpty()) 1 else FormatPickerMemory.lastTab)
-    } // 0 = VIDEO, 1 = AUDIO
+    }
     var useMkvNative by remember(mediaInfo.id, defaultVideoContainer) {
         mutableStateOf(defaultVideoContainer.equals("MKV", ignoreCase = true) && mediaInfo.mkvVideoFormats.isNotEmpty())
     }
@@ -127,91 +143,120 @@ fun FormatPickerBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = MaterialTheme.colorScheme.surface
+        shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
+        containerColor = StowCharcoal
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
-                .padding(horizontal = 22.dp, vertical = 8.dp)
+                .padding(horizontal = 20.dp, vertical = 6.dp)
         ) {
-            // Media Preview Header with overlaid duration pill
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+            // 1. Cinematic 16:9 Hero Preview Card
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(16f / 9f)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(StowGraphite)
             ) {
+                if (!mediaInfo.thumbnailUrl.isNullOrBlank()) {
+                    AsyncImage(
+                        model = mediaInfo.thumbnailUrl,
+                        contentDescription = mediaInfo.title,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop
+                    )
+                } else {
+                    Icon(
+                        imageVector = if (mediaInfo.videoFormats.isEmpty()) Icons.Default.AudioFile else Icons.Default.Videocam,
+                        contentDescription = null,
+                        tint = StowVermilion,
+                        modifier = Modifier
+                            .size(44.dp)
+                            .align(Alignment.Center)
+                    )
+                }
+
+                // Bottom dark gradient scrim
                 Box(
                     modifier = Modifier
-                        .size(72.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(StowPineElevated)
-                ) {
-                    mediaInfo.thumbnailUrl?.let { thumb ->
-                        AsyncImage(
-                            model = thumb,
-                            contentDescription = mediaInfo.title,
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Crop
-                        )
-                    }
-                    val dur = mediaInfo.formattedDuration()
-                    if (dur.isNotBlank()) {
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = StowPineDark.copy(alpha = 0.85f),
-                            modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .padding(4.dp)
-                        ) {
-                            Text(
-                                text = dur,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = StowInkOnDark,
-                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    StowCharcoal.copy(alpha = 0.25f),
+                                    Color.Transparent,
+                                    StowCharcoal.copy(alpha = 0.92f)
+                                )
                             )
-                        }
-                    }
-                }
-                Spacer(modifier = Modifier.width(14.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                        )
+                )
+
+                // Top badges row (Platform + LIVE + IN VAULT + Duration)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.TopCenter)
+                        .padding(10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                         StowLavenderBadge(text = mediaInfo.platform.ifBlank { "MEDIA" })
                         if (mediaInfo.isLive) {
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = ErrorRedDark
-                            ) {
+                            Surface(shape = RoundedCornerShape(6.dp), color = ErrorRedDark) {
                                 Text(
-                                    text = "LIVE",
+                                    text = "● LIVE",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = StowInkOnDark,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    color = StowOnVermilion,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
                                 )
                             }
                         }
                         if (mediaInfo.alreadyInLibrary) {
                             Surface(
                                 shape = RoundedCornerShape(6.dp),
-                                color = StowPineElevated,
-                                border = BorderStroke(1.dp, StowLavender)
+                                color = StowCharcoal.copy(alpha = 0.85f),
+                                border = BorderStroke(1.dp, StowVermilion)
                             ) {
                                 Text(
-                                    text = "IN LIBRARY",
+                                    text = "IN VAULT",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = StowLavender,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    color = StowVermilion,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
                                 )
                             }
                         }
                     }
-                    Spacer(modifier = Modifier.height(6.dp))
+
+                    val dur = mediaInfo.formattedDuration()
+                    if (dur.isNotBlank() && !mediaInfo.isLive) {
+                        Surface(
+                            shape = RoundedCornerShape(7.dp),
+                            color = StowCharcoal.copy(alpha = 0.85f)
+                        ) {
+                            Text(
+                                text = dur,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = StowInkOnDark,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+                }
+
+                // Bottom Hero Title + Creator
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .fillMaxWidth()
+                        .padding(12.dp)
+                ) {
                     Text(
                         text = mediaInfo.title,
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                         color = StowInkOnDark,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
@@ -220,8 +265,8 @@ fun FormatPickerBottomSheet(
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = "@${mediaInfo.creator}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = StowInkMutedOnDark,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = StowInkOnDark.copy(alpha = 0.78f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -229,135 +274,166 @@ fun FormatPickerBottomSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
-            // VIDEO / AUDIO Segmented Switcher
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = StowPineElevated,
-                border = BorderStroke(1.dp, StowPineMuted)
+            // 2. VIDEO / AUDIO Switcher + Codec/Container Toggle
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                Surface(
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(12.dp),
+                    color = StowGraphite,
+                    border = BorderStroke(1.dp, StowGunmetal)
                 ) {
-                    listOf(
-                        Triple(0, "VIDEO", Icons.Default.Videocam),
-                        Triple(1, "AUDIO", Icons.Default.AudioFile)
-                    ).forEach { (idx, label, icon) ->
-                        val selected = activeTab == idx
-                        val bg by animateColorAsState(
-                            targetValue = if (selected) StowLavender else StowPineElevated,
-                            animationSpec = tween(180),
-                            label = "tab_bg_$idx"
-                        )
-                        Surface(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable {
-                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    activeTab = idx
-                                },
-                            shape = RoundedCornerShape(10.dp),
-                            color = bg
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(vertical = 10.dp),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically
+                    Row(
+                        modifier = Modifier.padding(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        listOf(
+                            Triple(0, "VIDEO", Icons.Default.Videocam),
+                            Triple(1, "AUDIO", Icons.Default.AudioFile)
+                        ).forEach { (idx, label, icon) ->
+                            val selected = activeTab == idx
+                            val bg by animateColorAsState(
+                                targetValue = if (selected) StowVermilion else StowGraphite,
+                                animationSpec = tween(160),
+                                label = "tab_bg_$idx"
+                            )
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .clickable {
+                                        StowHaptics.tick(view)
+                                        activeTab = idx
+                                    },
+                                shape = RoundedCornerShape(9.dp),
+                                color = bg
                             ) {
-                                Icon(
-                                    imageVector = icon,
-                                    contentDescription = null,
-                                    tint = if (selected) StowPineDark else StowInkMutedOnDark,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (selected) StowPineDark else StowInkMutedOnDark
-                                )
+                                Row(
+                                    modifier = Modifier.padding(vertical = 9.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = icon,
+                                        contentDescription = null,
+                                        tint = if (selected) StowOnVermilion else StowInkMutedOnDark,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (selected) StowOnVermilion else StowInkMutedOnDark
+                                    )
+                                }
                             }
                         }
                     }
                 }
-            }
 
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Scrollable Format & File Size Pills
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 230.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                options.forEach { option ->
-                    val isSelected = selectedFormat?.id == option.id
-                    val cardBg by animateColorAsState(
-                        targetValue = if (isSelected) StowLavender else StowPineElevated,
-                        animationSpec = tween(160),
-                        label = "opt_bg_${option.id}"
-                    )
+                if (activeTab == 0 && mediaInfo.mkvVideoFormats.isNotEmpty()) {
                     Surface(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(12.dp))
                             .clickable {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                selectedFormat = option
+                                StowHaptics.tick(view)
+                                useMkvNative = !useMkvNative
                             },
-                        shape = RoundedCornerShape(14.dp),
-                        color = cardBg,
-                        border = if (isSelected) null else BorderStroke(1.dp, StowPineMuted)
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (useMkvNative) StowVermilion.copy(alpha = 0.16f) else StowGraphite,
+                        border = BorderStroke(1.dp, if (useMkvNative) StowVermilion else StowGunmetal)
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 13.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (isSelected) {
-                                    Icon(
-                                        imageVector = Icons.Default.CheckCircle,
-                                        contentDescription = null,
-                                        tint = StowPineDark,
-                                        modifier = Modifier.size(17.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                }
-                                Column {
-                                    Text(
-                                        text = option.label,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = if (isSelected) StowPineDark else StowInkOnDark
-                                    )
-                                    val qualityTag = when (option.id) {
-                                        "v_1080" -> "RECOMMENDED"
-                                        "v_480", "v_360" -> "DATA SAVER"
-                                        else -> null
+                        Text(
+                            text = if (useMkvNative) "MKV · VP9/AV1" else "MP4 · H.264",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (useMkvNative) StowVermilion else StowInkOnDark,
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 12.dp)
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // 3. Visual 2-Column Tactile Quality Deck Grid
+            val rows = options.chunked(2)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                rows.forEach { pair ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        pair.forEach { option ->
+                            val isSelected = selectedFormat?.id == option.id
+                            val cardBg by animateColorAsState(
+                                targetValue = if (isSelected) StowVermilion else StowGraphite,
+                                animationSpec = tween(150),
+                                label = "deck_${option.id}"
+                            )
+                            val primaryTitle = option.label.substringBefore(" · ")
+                            val codecMeta = option.label.substringAfter(" · ", if (option.isAudio) option.audioExt.uppercase() else option.container.uppercase())
+                            val isRecommended = option.id.endsWith("_1080") || option.id == "a_m4a"
+
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable {
+                                        StowHaptics.tick(view)
+                                        selectedFormat = option
+                                    },
+                                shape = RoundedCornerShape(14.dp),
+                                color = cardBg,
+                                border = BorderStroke(
+                                    width = if (isSelected || isRecommended) 1.3.dp else 1.dp,
+                                    color = when {
+                                        isSelected -> StowVermilion
+                                        isRecommended -> StowVermilion.copy(alpha = 0.55f)
+                                        else -> StowGunmetal
                                     }
-                                    if (qualityTag != null) {
+                                )
+                            ) {
+                                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
                                         Text(
-                                            text = qualityTag,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = if (isSelected) StowPineDark.copy(alpha = 0.72f) else StowLavender
+                                            text = if (isRecommended) "$primaryTitle ★" else primaryTitle,
+                                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                            color = if (isSelected) StowOnVermilion else StowInkOnDark,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
                                         )
+                                        if (isSelected) {
+                                            Icon(
+                                                imageVector = Icons.Default.CheckCircle,
+                                                contentDescription = null,
+                                                tint = StowOnVermilion,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
                                     }
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = "$codecMeta · ${option.sizeLabel}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (isSelected) StowOnVermilion.copy(alpha = 0.85f) else StowInkMutedOnDark,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
                             }
-                            Text(
-                                text = option.sizeLabel,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (isSelected) StowPineDark else StowInkMutedOnDark
-                            )
+                        }
+                        if (pair.size == 1) {
+                            Spacer(modifier = Modifier.weight(1f))
                         }
                     }
                 }
@@ -365,80 +441,77 @@ fun FormatPickerBottomSheet(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Option Chips (Codec/Container, Live-from-start, Subtitles, Embed Cover, Incognito, Trim, Subs/Thumb Only)
+            // 4. Compact Icon Pills (Trim, Subtitles, Cover, Incognito, Live, Subs Only, Thumb Only)
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp)
             ) {
-                if (activeTab == 0 && mediaInfo.mkvVideoFormats.isNotEmpty()) {
-                    TogglePill(
-                        label = if (useMkvNative) "MKV · VP9/AV1" else "MP4 · H.264",
-                        checked = useMkvNative,
-                        onClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            useMkvNative = !useMkvNative
-                        }
-                    )
-                }
                 if (mediaInfo.isLive) {
-                    TogglePill(
+                    IconTogglePill(
+                        icon = Icons.Default.Videocam,
                         label = "Live from start",
                         checked = liveFromStart,
                         onClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            StowHaptics.tick(view)
                             liveFromStart = !liveFromStart
                         }
                     )
                 }
-                if (activeTab == 0) {
-                    TogglePill(
-                        label = "Subtitles",
-                        checked = embedSubtitles,
-                        onClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            embedSubtitles = !embedSubtitles
-                        }
-                    )
-                }
-                TogglePill(
-                    label = "Embed cover",
-                    checked = embedThumbnail,
-                    onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        embedThumbnail = !embedThumbnail
-                    }
-                )
-                TogglePill(
-                    label = "Incognito",
-                    checked = incognito,
-                    onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        incognito = !incognito
-                    }
-                )
                 if (!mediaInfo.isLive) {
-                    TogglePill(
+                    IconTogglePill(
+                        icon = Icons.Default.ContentCut,
                         label = "Trim",
                         checked = showTrim,
                         onClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            StowHaptics.tick(view)
                             showTrim = !showTrim
                         }
                     )
                 }
-                TogglePill(
-                    label = "Subs only (SRT)",
+                if (activeTab == 0) {
+                    IconTogglePill(
+                        icon = Icons.Default.ClosedCaption,
+                        label = "Subtitles",
+                        checked = embedSubtitles,
+                        onClick = {
+                            StowHaptics.tick(view)
+                            embedSubtitles = !embedSubtitles
+                        }
+                    )
+                }
+                IconTogglePill(
+                    icon = Icons.Default.Image,
+                    label = "Cover",
+                    checked = embedThumbnail,
+                    onClick = {
+                        StowHaptics.tick(view)
+                        embedThumbnail = !embedThumbnail
+                    }
+                )
+                IconTogglePill(
+                    icon = Icons.Default.VisibilityOff,
+                    label = "Incognito",
+                    checked = incognito,
+                    onClick = {
+                        StowHaptics.tick(view)
+                        incognito = !incognito
+                    }
+                )
+                IconTogglePill(
+                    icon = Icons.Default.Subtitles,
+                    label = "Subs Only",
                     checked = false,
                     onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        StowHaptics.snap(view)
                         onDownload(YtDlpEngine.subtitleOnlyFormat(subtitleLang), false, false, incognito)
                     }
                 )
-                TogglePill(
-                    label = "Thumb only (JPG)",
+                IconTogglePill(
+                    icon = Icons.Default.Image,
+                    label = "Thumb Only",
                     checked = false,
                     onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        StowHaptics.snap(view)
                         onDownload(YtDlpEngine.thumbnailOnlyFormat(), false, false, incognito)
                     }
                 )
@@ -451,8 +524,8 @@ fun FormatPickerBottomSheet(
                     val endSec = trimRange.endInclusive.toInt()
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = StowPineElevated,
-                        border = BorderStroke(1.dp, StowPineMuted),
+                        color = StowGraphite,
+                        border = BorderStroke(1.dp, StowGunmetal),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
@@ -464,7 +537,7 @@ fun FormatPickerBottomSheet(
                                 Text(
                                     text = "${formatTrimSec(startSec)} – ${formatTrimSec(endSec)}",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = StowLavender
+                                    color = StowVermilion
                                 )
                             }
                             val clampedRange = trimRange.start.coerceIn(0f, maxDurationF)..trimRange.endInclusive.coerceIn(0f, maxDurationF)
@@ -473,9 +546,9 @@ fun FormatPickerBottomSheet(
                                 onValueChange = { trimRange = it.start.coerceIn(0f, maxDurationF)..it.endInclusive.coerceIn(0f, maxDurationF) },
                                 valueRange = 0f..maxDurationF,
                                 colors = SliderDefaults.colors(
-                                    thumbColor = StowLavender,
-                                    activeTrackColor = StowLavender,
-                                    inactiveTrackColor = StowPineMuted
+                                    thumbColor = StowVermilion,
+                                    activeTrackColor = StowVermilion,
+                                    inactiveTrackColor = StowGunmetal
                                 )
                             )
                         }
@@ -485,6 +558,14 @@ fun FormatPickerBottomSheet(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        val tfColors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = StowInkOnDark,
+                            unfocusedTextColor = StowInkOnDark,
+                            focusedBorderColor = StowVermilion,
+                            unfocusedBorderColor = StowGunmetal,
+                            focusedContainerColor = StowGraphite,
+                            unfocusedContainerColor = StowGraphite
+                        )
                         OutlinedTextField(
                             value = trimStart,
                             onValueChange = { trimStart = it },
@@ -492,14 +573,7 @@ fun FormatPickerBottomSheet(
                             singleLine = true,
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(12.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedTextColor = StowInkOnDark,
-                                unfocusedTextColor = StowInkOnDark,
-                                focusedBorderColor = StowLavender,
-                                unfocusedBorderColor = StowPineMuted,
-                                focusedContainerColor = StowPineElevated,
-                                unfocusedContainerColor = StowPineElevated
-                            )
+                            colors = tfColors
                         )
                         OutlinedTextField(
                             value = trimEnd,
@@ -508,14 +582,7 @@ fun FormatPickerBottomSheet(
                             singleLine = true,
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(12.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedTextColor = StowInkOnDark,
-                                unfocusedTextColor = StowInkOnDark,
-                                focusedBorderColor = StowLavender,
-                                unfocusedBorderColor = StowPineMuted,
-                                focusedContainerColor = StowPineElevated,
-                                unfocusedContainerColor = StowPineElevated
-                            )
+                            colors = tfColors
                         )
                     }
                 }
@@ -523,6 +590,7 @@ fun FormatPickerBottomSheet(
 
             Spacer(modifier = Modifier.height(16.dp))
 
+            // 5. Tactile Vermilion Primary CTA
             Button(
                 onClick = {
                     val baseFmt = selectedFormat ?: return@Button
@@ -547,24 +615,24 @@ fun FormatPickerBottomSheet(
                     } else {
                         FormatPickerMemory.lastEmbedAudioThumb = embedThumbnail
                     }
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    StowHaptics.snap(view)
                     onDownload(fmt, embedSubtitles, embedThumbnail, incognito)
                 },
                 enabled = selectedFormat != null,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = StowLavender,
-                    contentColor = StowPineDark
+                    containerColor = StowVermilion,
+                    contentColor = StowOnVermilion
                 ),
                 elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
             ) {
                 Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = selectedFormat?.let { "DOWNLOAD · ${it.label.substringBefore(" · ")}" } ?: "DOWNLOAD NOW",
+                    text = selectedFormat?.let { "STOW · ${it.label.substringBefore(" · ").uppercase()}" } ?: "STOW NOW",
                     style = MaterialTheme.typography.labelLarge
                 )
             }
@@ -575,7 +643,8 @@ fun FormatPickerBottomSheet(
 }
 
 @Composable
-private fun TogglePill(
+private fun IconTogglePill(
+    icon: ImageVector,
     label: String,
     checked: Boolean,
     onClick: () -> Unit
@@ -585,15 +654,26 @@ private fun TogglePill(
             .clip(RoundedCornerShape(10.dp))
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(10.dp),
-        color = if (checked) StowPineMuted else StowPineElevated,
-        border = BorderStroke(1.dp, if (checked) StowLavender else StowPineMuted)
+        color = if (checked) StowVermilion.copy(alpha = 0.16f) else StowGraphite,
+        border = BorderStroke(1.dp, if (checked) StowVermilion else StowGunmetal)
     ) {
-        Text(
-            text = if (checked) "✓ $label" else label,
-            style = MaterialTheme.typography.labelSmall,
-            color = if (checked) StowLavender else StowInkMutedOnDark,
-            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
-        )
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (checked) StowVermilion else StowInkMutedOnDark,
+                modifier = Modifier.size(13.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (checked) StowVermilion else StowInkOnDark
+            )
+        }
     }
 }
 

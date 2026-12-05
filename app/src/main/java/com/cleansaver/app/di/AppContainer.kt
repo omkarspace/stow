@@ -17,6 +17,7 @@ import com.cleansaver.app.data.local.DownloadedMediaDao
 import com.cleansaver.app.data.local.MIGRATION_3_4
 import com.cleansaver.app.data.local.MediaStoreWriter
 import com.cleansaver.app.data.local.QueueTaskDao
+import com.cleansaver.app.data.player.AudioPlayerController
 import com.cleansaver.app.data.remote.api.GitHubReleaseApi
 import com.cleansaver.app.data.remote.api.HttpApiClient
 import com.cleansaver.app.data.remote.api.RemoteConfigApi
@@ -177,6 +178,10 @@ class AppContainer(private val context: Context) {
 
     val mediaStoreWriter: MediaStoreWriter by lazy {
         MediaStoreWriter(context, okHttpClient)
+    }
+
+    val audioPlayerController: AudioPlayerController by lazy {
+        AudioPlayerController(context.applicationContext)
     }
 
     val ytDlpEngine: YtDlpEngine by lazy {

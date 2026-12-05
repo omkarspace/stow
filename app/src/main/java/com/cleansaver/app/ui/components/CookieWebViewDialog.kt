@@ -49,6 +49,7 @@ import com.cleansaver.app.core.config.AppConfig
 import com.cleansaver.app.ui.theme.StowInkMutedOnDark
 import com.cleansaver.app.ui.theme.StowInkOnDark
 import com.cleansaver.app.ui.theme.StowLavender
+import com.cleansaver.app.ui.theme.StowOnVermilion
 import com.cleansaver.app.ui.theme.StowPineDark
 import com.cleansaver.app.ui.theme.StowPineElevated
 import com.cleansaver.app.util.NetscapeCookieFormatter
@@ -133,7 +134,7 @@ fun CookieWebViewDialog(
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = StowLavender,
-                            contentColor = StowPineDark
+                            contentColor = StowOnVermilion
                         ),
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
                     ) {
@@ -163,8 +164,8 @@ fun CookieWebViewDialog(
                             } else null,
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = StowLavender,
-                                selectedLabelColor = StowPineDark,
-                                selectedLeadingIconColor = StowPineDark,
+                                selectedLabelColor = StowOnVermilion,
+                                selectedLeadingIconColor = StowOnVermilion,
                                 containerColor = StowPineElevated,
                                 labelColor = StowInkOnDark
                             )

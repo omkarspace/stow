@@ -25,10 +25,10 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
+import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -96,11 +96,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.cleansaver.app.core.util.AndroidIntentHelper
+import com.cleansaver.app.core.util.StowHaptics
 import com.cleansaver.app.data.local.DownloadedMediaEntity
 import com.cleansaver.app.ui.components.MediaPreviewDialog
 import com.cleansaver.app.ui.components.StowCanvasHeader
 import com.cleansaver.app.ui.components.StowDarkBlock
 import com.cleansaver.app.ui.components.StowLavenderBadge
+import com.cleansaver.app.ui.components.StowTactileBackground
 import com.cleansaver.app.ui.home.formatBytes
 import com.cleansaver.app.ui.library.components.LibrarySelectionBar
 import com.cleansaver.app.ui.library.components.LibraryStorageBreakdownBar
@@ -120,7 +122,9 @@ import kotlinx.coroutines.launch
 fun LibraryScreen(
     viewModel: LibraryViewModel,
     snackbarHostState: SnackbarHostState,
-    onRedownloadUrl: (String) -> Unit = {}
+    onRedownloadUrl: (String) -> Unit = {},
+    onOpenSettings: () -> Unit = {},
+    onPlayAudio: ((DownloadedMediaEntity) -> Unit)? = null
 ) {
     val state by viewModel.uiState.collectAsState()
     val context = LocalContext.current
@@ -139,6 +143,16 @@ fun LibraryScreen(
         state.items.filterNot { pendingDeleteIds.contains(it.id) }
     }
     val inSelectionMode = state.selectedIds.isNotEmpty()
+    val smartPlatforms = remember(state.items) {
+        state.items.map { it.platform.uppercase() }
+            .filter { it.isNotBlank() && it != "WEB" }
+            .groupingBy { it }
+            .eachCount()
+            .entries
+            .sortedByDescending { it.value }
+            .take(5)
+            .map { it.key to it.value }
+    }
 
     fun deleteWithUndo(item: DownloadedMediaEntity) {
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -159,68 +173,71 @@ fun LibraryScreen(
         }
     }
 
-    PullToRefreshBox(
-        isRefreshing = isRefreshing,
-        onRefresh = {
-            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            isRefreshing = true
-            viewModel.pruneStaleEntries()
-            scope.launch {
-                delay(550L)
-                isRefreshing = false
-            }
-        },
-        modifier = Modifier.fillMaxSize()
-    ) {
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = 156.dp),
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            contentPadding = PaddingValues(top = 18.dp, bottom = 104.dp)
+    Box(modifier = Modifier.fillMaxSize()) {
+        StowTactileBackground()
+        PullToRefreshBox(
+            isRefreshing = isRefreshing,
+            onRefresh = {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                isRefreshing = true
+                viewModel.pruneStaleEntries()
+                scope.launch {
+                    delay(550L)
+                    isRefreshing = false
+                }
+            },
+            modifier = Modifier.fillMaxSize()
         ) {
-            // Lightweight Canvas-Direct Header (or Selection Bar)
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                if (inSelectionMode) {
-                    LibrarySelectionBar(
-                        selectedCount = state.selectedIds.size,
-                        onCancel = { viewModel.clearSelection() },
-                        onSelectAll = { viewModel.selectAllVisible() },
-                        onShareSelected = {
-                            val uris = visibleItems
-                                .filter { state.selectedIds.contains(it.id) }
-                                .map { it.mediaStoreUri }
-                            AndroidIntentHelper.shareMultipleMedia(context, uris)
-                        },
-                        onDeleteSelected = { showBulkDeleteConfirm = true }
-                    )
-                } else {
-                    StowCanvasHeader(
-                        title = "LIBRARY",
-                        badgeText = if (state.totalCount > 0) {
-                            "${state.totalCount} SAVED · ${formatBytes(state.totalSizeBytes)}"
-                        } else {
-                            "0 SAVED"
-                        }
-                    )
+            LazyVerticalStaggeredGrid(
+                columns = StaggeredGridCells.Adaptive(minSize = 156.dp),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp),
+                verticalItemSpacing = 12.dp,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(top = 16.dp, bottom = 140.dp)
+            ) {
+                // Lightweight Canvas-Direct Header (or Selection Bar)
+                item(span = StaggeredGridItemSpan.FullLine) {
+                    if (inSelectionMode) {
+                        LibrarySelectionBar(
+                            selectedCount = state.selectedIds.size,
+                            onCancel = { viewModel.clearSelection() },
+                            onSelectAll = { viewModel.selectAllVisible() },
+                            onShareSelected = {
+                                val uris = visibleItems
+                                    .filter { state.selectedIds.contains(it.id) }
+                                    .map { it.mediaStoreUri }
+                                AndroidIntentHelper.shareMultipleMedia(context, uris)
+                            },
+                            onDeleteSelected = { showBulkDeleteConfirm = true }
+                        )
+                    } else {
+                        StowCanvasHeader(
+                            title = "VAULT",
+                            badgeText = if (state.totalCount > 0) {
+                                "${state.totalCount} · ${formatBytes(state.totalSizeBytes)}"
+                            } else {
+                                "0 SAVED"
+                            },
+                            onOpenSettings = onOpenSettings
+                        )
+                    }
                 }
-            }
 
-            if (state.totalCount > 0 && state.totalSizeBytes > 0L) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    LibraryStorageBreakdownBar(
-                        totalSizeBytes = state.totalSizeBytes,
-                        videoSizeBytes = state.videoSizeBytes,
-                        audioSizeBytes = state.audioSizeBytes,
-                        imageSizeBytes = state.imageSizeBytes
-                    )
+                if (state.totalCount > 0 && state.totalSizeBytes > 0L) {
+                    item(span = StaggeredGridItemSpan.FullLine) {
+                        LibraryStorageBreakdownBar(
+                            totalSizeBytes = state.totalSizeBytes,
+                            videoSizeBytes = state.videoSizeBytes,
+                            audioSizeBytes = state.audioSizeBytes,
+                            imageSizeBytes = state.imageSizeBytes
+                        )
+                    }
                 }
-            }
 
-            if (state.totalCount > 0) {
-                item(span = { GridItemSpan(2) }) {
+                if (state.totalCount > 0) {
+                    item(span = StaggeredGridItemSpan.FullLine) {
                     Column {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -303,11 +320,11 @@ fun LibraryScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             listOf(
-                                "ALL" to "ALL",
-                                "VIDEO" to "VIDEO",
-                                "AUDIO" to "AUDIO",
-                                "IMAGE" to "PHOTO",
-                                "FAVORITES" to "FAVS"
+                                "ALL" to "ALL (${state.totalCount})",
+                                "VIDEO" to "VIDEOS (${state.videoCount})",
+                                "AUDIO" to "MUSIC (${state.audioCount})",
+                                "IMAGE" to "PHOTOS (${state.imageCount})",
+                                "FAVORITES" to "FAVS (${state.favoriteCount})"
                             ).forEach { (type, label) ->
                                 FilterChip(
                                     selected = state.filterType == type,
@@ -321,6 +338,25 @@ fun LibraryScreen(
                                     border = FilterChipDefaults.filterChipBorder(
                                         enabled = true,
                                         selected = state.filterType == type,
+                                        borderColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.18f)
+                                    )
+                                )
+                            }
+                            // Smart Platform Auto-Collections
+                            smartPlatforms.forEach { (plat, count) ->
+                                val isPlatActive = state.searchQuery.equals(plat, ignoreCase = true)
+                                FilterChip(
+                                    selected = isPlatActive,
+                                    onClick = {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        viewModel.setSearchQuery(if (isPlatActive) "" else plat)
+                                    },
+                                    label = { Text("$plat ($count)", style = MaterialTheme.typography.labelSmall) },
+                                    shape = RoundedCornerShape(10.dp),
+                                    colors = chipColors,
+                                    border = FilterChipDefaults.filterChipBorder(
+                                        enabled = true,
+                                        selected = isPlatActive,
                                         borderColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.18f)
                                     )
                                 )
@@ -351,7 +387,7 @@ fun LibraryScreen(
             }
 
             if (visibleItems.isEmpty()) {
-                item(span = { GridItemSpan(2) }) {
+                item(span = StaggeredGridItemSpan.FullLine) {
                     StowDarkBlock(modifier = Modifier.padding(top = 6.dp)) {
                         Column(
                             modifier = Modifier
@@ -392,21 +428,30 @@ fun LibraryScreen(
                     val isAudio = item.mediaType == "AUDIO"
                     val isSelected = state.selectedIds.contains(item.id)
                     val isMissing = state.missingFileIds.contains(item.id)
+                    val tileAspectRatio = when {
+                        isAudio -> 1f // Square album-art cover
+                        isVideo && (item.platform.contains("YOUTUBE", true) ||
+                            item.platform.contains("VIMEO", true) ||
+                            item.platform.contains("TWITCH", true)) &&
+                            !item.sourceUrl.contains("/shorts/", true) -> 16f / 10f // Cinematic landscape
+                        else -> 4f / 5f // Tall editorial Reels / Shorts / Photos
+                    }
 
-                    // Full-Bleed 4:5 Media Tile
+                    // Aspect-Ratio-Aware Masonry Vault Tile
                     Surface(
                         modifier = Modifier
                             .animateItem()
                             .fillMaxWidth()
-                            .aspectRatio(4f / 5f)
+                            .aspectRatio(tileAspectRatio)
                             .combinedClickable(
                                 onClick = {
                                     if (inSelectionMode) {
                                         viewModel.toggleSelect(item.id)
                                     } else if (isMissing && item.sourceUrl.isNotBlank()) {
                                         onRedownloadUrl(item.sourceUrl)
+                                    } else if (isAudio && onPlayAudio != null) {
+                                        onPlayAudio(item)
                                     } else {
-                                        // Play both Audio & Video inside Stow's built-in Media3 player
                                         previewItem = item
                                     }
                                 },
@@ -556,6 +601,7 @@ fun LibraryScreen(
                 }
             }
         }
+    }
     }
 
     // Modern Stow Swiss Media Action Bottom Sheet (replaces plain DropdownMenu)
