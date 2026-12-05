@@ -39,6 +39,8 @@ class SocialFormatsMatrixTest {
 
     private val defaultIgStrategy = StrategyDto(
         id = "HTTP_EMBED",
+        type = "HTTP_EMBED",
+        enabled = true,
         endpointTemplate = "https://www.instagram.com/p/{shortcode}/embed/captioned/",
         timeoutMs = 8000L
     )
