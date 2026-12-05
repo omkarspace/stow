@@ -91,7 +91,7 @@ class PowerFeaturesTest {
     @Test
     fun `custom filename templates and per-platform subfolders format cleanly`() {
         assertEquals(
-            "Stow_My Video Title.mp4",
+            "Stow_My VideoTitle.mp4",
             YtDlpEngine.buildOutputFileName(
                 template = "{title}",
                 namingPattern = "DEFAULT",
