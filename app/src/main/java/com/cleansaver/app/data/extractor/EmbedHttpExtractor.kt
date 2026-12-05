@@ -20,10 +20,13 @@ import java.util.concurrent.TimeUnit
 import java.util.regex.Pattern
 
 class EmbedHttpExtractor(
-    private val baseOkHttpClient: OkHttpClient
+    private val baseOkHttpClient: OkHttpClient,
+    private val instagramCookiesProvider: (suspend () -> Pair<String, String?>?)? = null
 ) : MediaExtractorStrategy {
 
     override val id: String = "HTTP_EMBED"
+
+    private val igAppId = "936619743392459"
 
     private val videoUrlFallbackPattern = Pattern.compile(
         """\\?"(?:video_url|playback_url)\\?"\s*:\s*\\?"(https?:[^"\\]*(?:\\[^"\\][^"\\]*)*)\\?""""
@@ -36,6 +39,9 @@ class EmbedHttpExtractor(
     )
     private val displayUrlFallbackPattern = Pattern.compile(
         """\\?"display_url\\?"\s*:\s*\\?"(https?:[^"\\]*(?:\\[^"\\][^"\\]*)*)\\?""""
+    )
+    private val imageVersionsUrlPattern = Pattern.compile(
+        """\\?"image_versions2\\?"\s*:\s*\{\s*\\?"candidates\\?"\s*:\s*\[\s*\{[^}]*?\\?"url\\?"\s*:\s*\\?"(https?:[^"\\]*(?:\\[^"\\][^"\\]*)*)\\?""""
     )
     private val ogVideoPattern = Pattern.compile(
         """<meta[^>]+property=["']og:video(?::secure_url)?["'][^>]+content=["'](https?://[^"']+)["']""",
@@ -67,14 +73,6 @@ class EmbedHttpExtractor(
         userAgent: String
     ): Result<List<MediaCandidate>> = withContext(Dispatchers.IO) {
         try {
-            val baseTemplate = if (parsedUrl.kind == UrlKind.REEL && strategyConfig.endpointTemplate.contains("/p/{shortcode}/")) {
-                strategyConfig.endpointTemplate.replace("/p/{shortcode}/", "/reel/{shortcode}/")
-            } else {
-                strategyConfig.endpointTemplate
-            }
-            val targetUrl = baseTemplate.replace("{shortcode}", parsedUrl.shortcode)
-            ExtractionLogger.log("HTTP_EMBED", "GET $targetUrl")
-
             val client = baseOkHttpClient.newBuilder()
                 .connectTimeout(strategyConfig.timeoutMs, TimeUnit.MILLISECONDS)
                 .readTimeout(strategyConfig.timeoutMs, TimeUnit.MILLISECONDS)
@@ -82,16 +80,46 @@ class EmbedHttpExtractor(
                 .cookieJar(CookieJar.NO_COOKIES)
                 .build()
 
-            val request = Request.Builder()
+            val cookiePair = runCatching { instagramCookiesProvider?.invoke() }.getOrNull()
+
+            // 1. Instagram Highlights (/stories/highlights/<id>/ or decoded /s/<base64>)
+            if (parsedUrl.kind == UrlKind.HIGHLIGHT) {
+                return@withContext extractHighlight(client, parsedUrl, userAgent, cookiePair)
+            }
+
+            val baseTemplate = if (parsedUrl.kind == UrlKind.REEL && strategyConfig.endpointTemplate.contains("/p/{shortcode}/")) {
+                strategyConfig.endpointTemplate.replace("/p/{shortcode}/", "/reel/{shortcode}/")
+            } else {
+                strategyConfig.endpointTemplate
+            }
+            val targetUrl = baseTemplate.replace("{shortcode}", parsedUrl.shortcode)
+
+            // 2. For Carousels & Posts when user has local Instagram cookies, query the authenticated
+            // JSON API first so multi-slide photo+video carousels return 100% of slides in full HD.
+            if (parsedUrl.kind == UrlKind.POST &&
+                cookiePair != null &&
+                targetUrl.contains("instagram.com", ignoreCase = true)
+            ) {
+                val apiCandidates = fetchAuthenticatedPostCarousel(client, parsedUrl, userAgent, cookiePair)
+                if (apiCandidates.isNotEmpty()) {
+                    ExtractionLogger.log("HTTP_EMBED", "Authenticated IG carousel API extracted ${apiCandidates.size} slide(s)")
+                    return@withContext Result.success(apiCandidates)
+                }
+            }
+
+            ExtractionLogger.log("HTTP_EMBED", "GET $targetUrl")
+            val requestBuilder = Request.Builder()
                 .url(targetUrl)
                 .header("User-Agent", userAgent)
                 .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
                 .header("Accept-Language", "en-US,en;q=0.9")
                 .header("Sec-Fetch-Dest", "document")
                 .header("Sec-Fetch-Mode", "navigate")
-                .build()
+            if (cookiePair != null && targetUrl.contains("instagram.com", ignoreCase = true)) {
+                requestBuilder.header("Cookie", cookiePair.first)
+            }
 
-            client.newCall(request).execute().use { response ->
+            client.newCall(requestBuilder.build()).execute().use { response ->
                 ExtractionLogger.log("HTTP_EMBED", "HTTP ${response.code}")
                 if (response.code == 404) return@withContext Result.failure(CustomThrowable(AppError.PostNotFound))
                 if (response.code == 429) return@withContext Result.failure(CustomThrowable(AppError.NetworkRateLimited))
@@ -133,6 +161,78 @@ class EmbedHttpExtractor(
         }
     }
 
+    private fun extractHighlight(
+        client: OkHttpClient,
+        parsedUrl: ParsedUrl,
+        userAgent: String,
+        cookiePair: Pair<String, String?>?
+    ): Result<List<MediaCandidate>> {
+        if (cookiePair == null) {
+            ExtractionLogger.log("IG_HIGHLIGHT", "Highlights require Instagram login cookies")
+            return Result.failure(CustomThrowable(AppError.CookiesRequired))
+        }
+        val apiUrl = "https://www.instagram.com/api/v1/feed/reels_media/?reel_ids=highlight:${parsedUrl.shortcode}"
+        ExtractionLogger.log("IG_HIGHLIGHT", "GET $apiUrl")
+        val reqBuilder = Request.Builder()
+            .url(apiUrl)
+            .header("User-Agent", userAgent)
+            .header("Accept", "*/*")
+            .header("X-IG-App-ID", igAppId)
+            .header("X-Requested-With", "XMLHttpRequest")
+            .header("Referer", parsedUrl.canonicalUrl)
+            .header("Cookie", cookiePair.first)
+        cookiePair.second?.let { csrf -> reqBuilder.header("X-CSRFToken", csrf) }
+
+        client.newCall(reqBuilder.build()).execute().use { response ->
+            ExtractionLogger.log("IG_HIGHLIGHT", "HTTP ${response.code}")
+            if (response.code == 401 || response.code == 403) {
+                return Result.failure(CustomThrowable(AppError.CookiesRequired))
+            }
+            if (response.code == 404) return Result.failure(CustomThrowable(AppError.PostNotFound))
+            if (response.code == 429) return Result.failure(CustomThrowable(AppError.NetworkRateLimited))
+            if (!response.isSuccessful) return Result.failure(CustomThrowable(AppError.CookiesRequired))
+
+            val body = response.body?.string().orEmpty()
+            if (body.contains("\"require_login\":true", ignoreCase = true) || !body.trimStart().startsWith("{")) {
+                return Result.failure(CustomThrowable(AppError.CookiesRequired))
+            }
+            val items = InstagramMediaParser.parseHighlightsJson(body, parsedUrl.shortcode, parsedUrl.canonicalUrl)
+            return if (items.isNotEmpty()) {
+                ExtractionLogger.log("IG_HIGHLIGHT", "Extracted ${items.size} highlight slide(s)")
+                Result.success(items)
+            } else {
+                Result.failure(CustomThrowable(AppError.PostNotFound))
+            }
+        }
+    }
+
+    private fun fetchAuthenticatedPostCarousel(
+        client: OkHttpClient,
+        parsedUrl: ParsedUrl,
+        userAgent: String,
+        cookiePair: Pair<String, String?>
+    ): List<MediaCandidate> {
+        val apiUrl = "https://www.instagram.com/p/${parsedUrl.shortcode}/?__a=1&__d=dis"
+        val reqBuilder = Request.Builder()
+            .url(apiUrl)
+            .header("User-Agent", userAgent)
+            .header("Accept", "application/json, text/plain, */*")
+            .header("X-IG-App-ID", igAppId)
+            .header("X-Requested-With", "XMLHttpRequest")
+            .header("Referer", parsedUrl.canonicalUrl)
+            .header("Cookie", cookiePair.first)
+        cookiePair.second?.let { csrf -> reqBuilder.header("X-CSRFToken", csrf) }
+
+        return runCatching {
+            client.newCall(reqBuilder.build()).execute().use { response ->
+                if (!response.isSuccessful) return emptyList()
+                val body = response.body?.string().orEmpty()
+                if (!body.trimStart().startsWith("{")) return emptyList()
+                InstagramMediaParser.parseCarouselOrPostJson(body, parsedUrl.shortcode, parsedUrl.canonicalUrl)
+            }
+        }.getOrDefault(emptyList())
+    }
+
     internal fun parseCandidatesFromHtml(
         body: String,
         shortcode: String,
@@ -140,20 +240,37 @@ class EmbedHttpExtractor(
         sourceUrl: String = "https://www.instagram.com/p/$shortcode/",
         strategyConfig: StrategyDto
     ): List<MediaCandidate> {
-        val seenUrls = LinkedHashSet<String>()
-        val candidates = mutableListOf<MediaCandidate>()
-
         val caption = extractFirstGroup(ogDescPattern, body)?.let { decodeHtmlEntities(it) }
         val creatorHandle = extractFirstGroup(usernameJsonPattern, body)
+
+        // 1. Structured JSON carousel parser (handles edge_sidecar_to_children & carousel_media cleanly in exact slide order!)
+        if (urlKind != UrlKind.REEL) {
+            val structuredCarousel = InstagramMediaParser.extractCarouselFromHtml(body, shortcode, sourceUrl)
+            if (structuredCarousel.size > 1) {
+                return structuredCarousel.map { slide ->
+                    slide.copy(
+                        caption = slide.caption ?: caption,
+                        creatorHandle = slide.creatorHandle ?: creatorHandle
+                    )
+                }
+            }
+        }
+
+        val seenUrls = LinkedHashSet<String>()
+        val seenAssetKeys = LinkedHashSet<String>()
+        val candidates = mutableListOf<MediaCandidate>()
 
         val imageUrls = LinkedHashSet<String>()
         strategyConfig.imageRegex?.takeIf { it.isNotBlank() }?.let { regexStr ->
             extractMatches(Pattern.compile(regexStr), body, imageUrls)
         }
         extractMatches(displayUrlFallbackPattern, body, imageUrls)
+        extractMatches(imageVersionsUrlPattern, body, imageUrls)
         extractMatches(embeddedImgPattern, body, imageUrls)
         extractMatches(ogImagePattern, body, imageUrls)
-        val imageList = imageUrls.toList()
+        val imageList = imageUrls
+            .filterNot { InstagramMediaParser.isJunkInstagramUrl(it) }
+            .filter { seenAssetKeys.add(InstagramMediaParser.assetDedupeKey(it)) }
 
         val videoUrls = LinkedHashSet<String>()
         strategyConfig.videoRegex?.takeIf { it.isNotBlank() }?.let { regexStr ->
@@ -167,9 +284,7 @@ class EmbedHttpExtractor(
             extractMatches(mp4DirectPattern, body, videoUrls)
         }
 
-        val validVideos = videoUrls.filter { url ->
-            !url.contains("static.cdninstagram.com/rsrc.php", ignoreCase = true)
-        }
+        val validVideos = videoUrls.filterNot { InstagramMediaParser.isJunkInstagramUrl(it) }
 
         val isKnownVideoPost = urlKind == UrlKind.REEL ||
             body.contains("\"is_video\":true", ignoreCase = true) ||

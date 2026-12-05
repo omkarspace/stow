@@ -11,7 +11,8 @@ enum class MediaType {
 
 enum class UrlKind {
     REEL,
-    POST
+    POST,
+    HIGHLIGHT
 }
 
 enum class Platform(val displayName: String) {

@@ -18,6 +18,8 @@ import com.cleansaver.app.domain.model.DownloadPreset
 import com.cleansaver.app.domain.model.DownloadProgress
 import com.cleansaver.app.domain.model.MediaCandidate
 import com.cleansaver.app.domain.model.MediaType
+import com.cleansaver.app.domain.model.Platform
+import com.cleansaver.app.domain.model.UrlKind
 import com.cleansaver.app.domain.repository.MediaRepository
 import com.cleansaver.app.domain.repository.UserPrefsRepository
 import com.cleansaver.app.domain.usecase.DownloadMediaUseCase
@@ -173,9 +175,75 @@ class HomeViewModel(
 
             _uiState.update { it.copy(isValidating = false, isExtracting = true) }
 
-            // Single link -> check if playlist first, otherwise fetch formats via yt-dlp
+            // Single link -> smart routing for Instagram Highlights & Carousels first, then yt-dlp
             if (urls.size == 1) {
                 val url = urls.first()
+                val parsedPreCheck = validateUrlUseCase(url).getOrNull()
+
+                // 1. Instagram Highlights (/stories/highlights/<id>/ or /s/<base64>):
+                // Extract ALL photo + video slides via Instagram API first, then fallback to yt-dlp playlist
+                if (parsedPreCheck != null && parsedPreCheck.platform == Platform.INSTAGRAM && parsedPreCheck.kind == UrlKind.HIGHLIGHT) {
+                    _uiState.update { it.copy(extractionStatus = "Fetching Instagram Highlight slides...") }
+                    val highlightRes = extractMediaUseCase(parsedPreCheck)
+                    if (highlightRes.isSuccess) {
+                        val slides = highlightRes.getOrThrow()
+                        if (slides.isNotEmpty()) {
+                            _uiState.update {
+                                it.copy(
+                                    isExtracting = false,
+                                    extractionStatus = null,
+                                    extractedCandidates = slides,
+                                    selectedIndices = slides.indices.toSet()
+                                )
+                            }
+                            return@launch
+                        }
+                    }
+                    // Fallback: try yt-dlp playlist mode on normalized canonical Highlight URL
+                    _uiState.update { it.copy(extractionStatus = "Trying yt-dlp for Highlight...") }
+                    val playlistRes = ytDlpEngine.fetchPlaylistInfo(parsedPreCheck.canonicalUrl)
+                    if (playlistRes.isSuccess && playlistRes.getOrThrow().entries.isNotEmpty()) {
+                        _uiState.update {
+                            it.copy(
+                                isExtracting = false,
+                                extractionStatus = null,
+                                pendingPlaylistInfo = playlistRes.getOrThrow()
+                            )
+                        }
+                        return@launch
+                    }
+                    val err = AppErrorMapper.fromThrowable(
+                        highlightRes.exceptionOrNull() ?: playlistRes.exceptionOrNull(),
+                        "Instagram Highlights require login cookies in Settings"
+                    )
+                    _uiState.update { it.copy(isExtracting = false, extractionStatus = null, error = err) }
+                    return@launch
+                }
+
+                // 2. Instagram Posts / Carousels (/p/<code>/):
+                // Check multi-slide Carousel & Photo extractor FIRST so yt-dlp never truncates a mixed carousel to 1 video!
+                var preExtractedPostCandidates: List<MediaCandidate> = emptyList()
+                if (parsedPreCheck != null && parsedPreCheck.platform == Platform.INSTAGRAM && parsedPreCheck.kind == UrlKind.POST) {
+                    _uiState.update { it.copy(extractionStatus = "Checking Instagram post & carousel slides...") }
+                    val postRes = extractMediaUseCase(parsedPreCheck)
+                    if (postRes.isSuccess) {
+                        val slides = postRes.getOrThrow()
+                        val isMultiSlideOrPhoto = slides.size > 1 || (slides.size == 1 && slides.first().mediaType == MediaType.IMAGE)
+                        if (isMultiSlideOrPhoto) {
+                            _uiState.update {
+                                it.copy(
+                                    isExtracting = false,
+                                    extractionStatus = null,
+                                    extractedCandidates = slides,
+                                    selectedIndices = slides.indices.toSet()
+                                )
+                            }
+                            return@launch
+                        }
+                        preExtractedPostCandidates = slides
+                    }
+                }
+
                 if (YtDlpEngine.isPlaylistUrl(url)) {
                     _uiState.update { it.copy(extractionStatus = "Fetching playlist items...") }
                     val playlistRes = ytDlpEngine.fetchPlaylistInfo(url)
@@ -204,11 +272,22 @@ class HomeViewModel(
                     return@launch
                 }
 
-                // Fallback to legacy extractor chain (handles Instagram photo-only posts / carousels)
-                val parsed = validateUrlUseCase(url).getOrNull()
-                if (parsed != null) {
+                if (preExtractedPostCandidates.isNotEmpty()) {
+                    _uiState.update {
+                        it.copy(
+                            isExtracting = false,
+                            extractionStatus = null,
+                            extractedCandidates = preExtractedPostCandidates,
+                            selectedIndices = preExtractedPostCandidates.indices.toSet()
+                        )
+                    }
+                    return@launch
+                }
+
+                // Fallback to legacy extractor chain (handles photo posts / carousels / Reddit galleries / TikTok slideshows)
+                if (parsedPreCheck != null) {
                     _uiState.update { it.copy(extractionStatus = "Checking photo/carousel extractor...") }
-                    val fallbackResult = extractMediaUseCase(parsed)
+                    val fallbackResult = extractMediaUseCase(parsedPreCheck)
                     if (fallbackResult.isSuccess) {
                         val candidates = fallbackResult.getOrThrow()
                         if (candidates.isNotEmpty()) {

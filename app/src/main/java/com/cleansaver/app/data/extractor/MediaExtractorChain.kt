@@ -52,6 +52,7 @@ class MediaExtractorChain(
                 ExtractionLogger.log("CHAIN", "Failed ${strategyConfig.id}: $error")
 
                 if (error is AppError.PrivateAccountNotSupported ||
+                    error is AppError.CookiesRequired ||
                     error is AppError.PostNotFound ||
                     error is AppError.NetworkRateLimited
                 ) {

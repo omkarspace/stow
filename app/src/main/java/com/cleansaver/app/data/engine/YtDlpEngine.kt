@@ -111,6 +111,14 @@ class YtDlpEngine(
 
     fun hasCookies(): Boolean = cookiesFile.exists() && cookiesFile.length() > 16L
 
+    fun readCookiesText(): String {
+        return try {
+            if (cookiesFile.exists()) cookiesFile.readText() else ""
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
     fun saveCookies(rawNetscapeText: String): Boolean {
         val trimmed = rawNetscapeText.trim()
         if (trimmed.isBlank()) return false
@@ -1039,7 +1047,8 @@ class YtDlpEngine(
         fun isPlaylistUrl(url: String): Boolean {
             val lower = url.lowercase()
             return lower.contains("/playlist?") ||
-                (lower.contains("soundcloud.com/") && lower.contains("/sets/"))
+                (lower.contains("soundcloud.com/") && lower.contains("/sets/")) ||
+                (lower.contains("instagram.com/") && lower.contains("/stories/highlights/"))
         }
 
         fun buildTrimSection(start: String, end: String): String? {

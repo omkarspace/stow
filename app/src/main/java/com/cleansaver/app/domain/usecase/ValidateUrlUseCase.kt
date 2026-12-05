@@ -5,11 +5,20 @@ import com.cleansaver.app.domain.model.CustomThrowable
 import com.cleansaver.app.domain.model.ParsedUrl
 import com.cleansaver.app.domain.model.Platform
 import com.cleansaver.app.domain.model.UrlKind
+import java.util.Base64
 import java.util.regex.Pattern
 
 class ValidateUrlUseCase {
 
     private val extractUrlPattern = Pattern.compile("https?://\\S+")
+    private val igHighlightPattern = Pattern.compile(
+        "^https?://(?:www\\.|m\\.)?(?:instagram\\.com|instagr\\.am)/stories/highlights/([0-9]{5,30})(?:/|\\?|$).*",
+        Pattern.CASE_INSENSITIVE
+    )
+    private val igHighlightSharePattern = Pattern.compile(
+        "^https?://(?:www\\.|m\\.)?(?:instagram\\.com|instagr\\.am)/s/([A-Za-z0-9_=-]{8,80})(?:/|\\?|$).*",
+        Pattern.CASE_INSENSITIVE
+    )
     private val storiesPattern = Pattern.compile(
         "^https?://(www\\.|m\\.)?(instagram\\.com|instagr\\.am)/stories/.*",
         Pattern.CASE_INSENSITIVE
@@ -69,6 +78,37 @@ class ValidateUrlUseCase {
         val matcher = extractUrlPattern.matcher(trimmed)
         val rawUrl = (if (matcher.find()) matcher.group(0) else trimmed)
             .trimEnd('.', ',', ')', ']', '!', '?', ';', '"', '\'')
+
+        // 0. Instagram Highlights (/stories/highlights/<id>/ or /s/<base64> share links)
+        val igHighlightMatcher = igHighlightPattern.matcher(rawUrl)
+        if (igHighlightMatcher.matches()) {
+            val highlightId = igHighlightMatcher.group(1) ?: return Result.failure(CustomThrowable(AppError.InvalidUrl))
+            return Result.success(
+                ParsedUrl(
+                    rawUrl = rawUrl,
+                    canonicalUrl = "https://www.instagram.com/stories/highlights/$highlightId/",
+                    shortcode = highlightId,
+                    kind = UrlKind.HIGHLIGHT,
+                    platform = Platform.INSTAGRAM
+                )
+            )
+        }
+        val igHighlightShareMatcher = igHighlightSharePattern.matcher(rawUrl)
+        if (igHighlightShareMatcher.matches()) {
+            val encodedToken = igHighlightShareMatcher.group(1).orEmpty()
+            val highlightId = decodeHighlightShareId(encodedToken)
+            if (highlightId != null) {
+                return Result.success(
+                    ParsedUrl(
+                        rawUrl = rawUrl,
+                        canonicalUrl = "https://www.instagram.com/stories/highlights/$highlightId/",
+                        shortcode = highlightId,
+                        kind = UrlKind.HIGHLIGHT,
+                        platform = Platform.INSTAGRAM
+                    )
+                )
+            }
+        }
 
         if (storiesPattern.matcher(rawUrl).matches()) {
             return Result.failure(CustomThrowable(AppError.StoriesNotSupported))
@@ -228,5 +268,22 @@ class ValidateUrlUseCase {
         }
 
         return Result.failure(CustomThrowable(AppError.InvalidUrl))
+    }
+
+    /**
+     * Decodes Instagram's `/s/<base64>` Highlight share token (e.g. `aGlnaGxpZ2h0OjE3OTEyMzQ1Njc4OTAxMjM0`
+     * -> `highlight:17912345678901234`) into the numeric Highlight ID.
+     */
+    private fun decodeHighlightShareId(token: String): String? {
+        if (token.isBlank()) return null
+        val decoded = runCatching {
+            val padded = token.replace('-', '+').replace('_', '/').let { s ->
+                val rem = s.length % 4
+                if (rem == 0) s else s + "=".repeat(4 - rem)
+            }
+            String(Base64.getDecoder().decode(padded), Charsets.UTF_8)
+        }.getOrNull() ?: return null
+        val match = Regex("""highlight:(\d{5,30})""").find(decoded)
+        return match?.groupValues?.getOrNull(1)
     }
 }

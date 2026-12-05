@@ -14,6 +14,7 @@ import com.cleansaver.app.domain.model.CustomThrowable
 import com.cleansaver.app.domain.model.MediaCandidate
 import com.cleansaver.app.domain.model.MediaType
 import com.cleansaver.app.domain.model.ParsedUrl
+import com.cleansaver.app.domain.model.Platform
 import com.cleansaver.app.domain.model.UrlKind
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -46,33 +47,43 @@ class EphemeralWebViewExtractor(
                     var pollAttempts = 0
                     val maxPolls = 18 // 18 * 600ms ~= 10.8s polling after page load
 
-                    fun completeIfVideoOrImage(videoUrl: String?, imageUrl: String?, finalAttempt: Boolean) {
+                    fun completeWithSlides(rawItems: List<Pair<MediaType, String>>, fallbackImage: String?, finalAttempt: Boolean) {
                         if (!continuation.isActive) return
-                        val bestVideo = listOfNotNull(videoUrl, interceptedMp4.get())
-                            .firstOrNull { it.startsWith("http") && !it.startsWith("blob:") }
-                        val bestImage = listOfNotNull(imageUrl, interceptedThumb.get())
-                            .firstOrNull { it.startsWith("http") }
+                        val seenKeys = LinkedHashSet<String>()
+                        val built = mutableListOf<MediaCandidate>()
 
-                        if (bestVideo != null) {
-                            continuation.resume(
-                                Result.success(
-                                    listOf(
-                                        MediaCandidate(
-                                            shortcode = parsedUrl.shortcode,
-                                            slideIndex = 0,
-                                            mediaType = MediaType.VIDEO,
-                                            downloadUrl = bestVideo,
-                                            thumbnailUrl = bestImage,
-                                            width = null,
-                                            height = null
-                                        )
+                        val itemsToUse = rawItems.toMutableList()
+                        interceptedMp4.get()?.let { mp4 ->
+                            if (itemsToUse.none { it.second == mp4 }) {
+                                itemsToUse.add(0, MediaType.VIDEO to mp4)
+                            }
+                        }
+
+                        itemsToUse.forEach { (type, url) ->
+                            if (!url.startsWith("http") || url.startsWith("blob:") || InstagramMediaParser.isJunkInstagramUrl(url)) return@forEach
+                            if (parsedUrl.kind == UrlKind.REEL && type != MediaType.VIDEO) return@forEach
+                            if (seenKeys.add(InstagramMediaParser.assetDedupeKey(url))) {
+                                built.add(
+                                    MediaCandidate(
+                                        shortcode = parsedUrl.shortcode,
+                                        slideIndex = built.size,
+                                        mediaType = type,
+                                        downloadUrl = url,
+                                        thumbnailUrl = if (type == MediaType.IMAGE) url else fallbackImage,
+                                        platform = Platform.INSTAGRAM,
+                                        sourceUrl = parsedUrl.canonicalUrl
                                     )
                                 )
-                            )
+                            }
+                        }
+
+                        if (built.isNotEmpty()) {
+                            continuation.resume(Result.success(built))
                             return
                         }
 
-                        // For Reels, NEVER return only a thumbnail image
+                        val bestImage = listOfNotNull(fallbackImage, interceptedThumb.get())
+                            .firstOrNull { it.startsWith("http") && !InstagramMediaParser.isJunkInstagramUrl(it) }
                         if (parsedUrl.kind != UrlKind.REEL && bestImage != null && finalAttempt) {
                             continuation.resume(
                                 Result.success(
@@ -83,8 +94,8 @@ class EphemeralWebViewExtractor(
                                             mediaType = MediaType.IMAGE,
                                             downloadUrl = bestImage,
                                             thumbnailUrl = bestImage,
-                                            width = null,
-                                            height = null
+                                            platform = Platform.INSTAGRAM,
+                                            sourceUrl = parsedUrl.canonicalUrl
                                         )
                                     )
                                 )
@@ -99,50 +110,53 @@ class EphemeralWebViewExtractor(
 
                     val extractJs = """
                         (function() {
-                            var video = '';
-                            var image = '';
+                            var items = [];
+                            var seen = {};
+                            function add(type, u) {
+                                if (!u || u.indexOf('http') !== 0 || u.indexOf('blob:') === 0) return;
+                                if (u.indexOf('rsrc.php') !== -1 || u.indexOf('s150x150') !== -1 || u.indexOf('t51.2885-19') !== -1) return;
+                                if (!seen[u]) { seen[u] = true; items.push(type + '::' + u); }
+                            }
 
                             var ogVideo = document.querySelector('meta[property="og:video"]')?.content
                                 || document.querySelector('meta[property="og:video:secure_url"]')?.content || '';
-                            if (ogVideo && ogVideo.indexOf('http') === 0) video = ogVideo;
+                            if (ogVideo) add('V', ogVideo);
 
-                            if (!video) {
-                                var vids = document.querySelectorAll('video');
-                                for (var i = 0; i < vids.length; i++) {
-                                    var src = vids[i].currentSrc || vids[i].src || '';
-                                    if (!src) {
-                                        var s = vids[i].querySelector('source');
-                                        if (s) src = s.src || '';
-                                    }
-                                    if (src && src.indexOf('http') === 0 && src.indexOf('blob:') !== 0) {
-                                        video = src;
-                                    }
-                                    if (!image && vids[i].poster && vids[i].poster.indexOf('http') === 0) {
-                                        image = vids[i].poster;
-                                    }
+                            var vids = document.querySelectorAll('video');
+                            for (var i = 0; i < vids.length; i++) {
+                                var src = vids[i].currentSrc || vids[i].src || '';
+                                if (!src) {
+                                    var s = vids[i].querySelector('source');
+                                    if (s) src = s.src || '';
+                                }
+                                if (src) add('V', src);
+                            }
+
+                            var scripts = document.querySelectorAll('script');
+                            for (var j = 0; j < scripts.length; j++) {
+                                var txt = scripts[j].textContent || '';
+                                if (txt.indexOf('video_url') !== -1 || txt.indexOf('video_versions') !== -1 || txt.indexOf('carousel_media') !== -1 || txt.indexOf('edge_sidecar_to_children') !== -1) {
+                                    var vm = txt.matchAll(/"(?:video_url|playback_url)"\s*:\s*"(https?:[^"]+)"/g);
+                                    for (const m of vm) { if (m[1]) add('V', m[1]); }
+                                    var vv = txt.matchAll(/"video_versions"\s*:\s*\[\s*\{[^}]*?"url"\s*:\s*"(https?:[^"]+)"/g);
+                                    for (const m of vv) { if (m[1]) add('V', m[1]); }
+                                    var dm = txt.matchAll(/"display_url"\s*:\s*"(https?:[^"]+)"/g);
+                                    for (const m of dm) { if (m[1]) add('I', m[1]); }
+                                    var iv = txt.matchAll(/"image_versions2"\s*:\s*\{\s*"candidates"\s*:\s*\[\s*\{[^}]*?"url"\s*:\s*"(https?:[^"]+)"/g);
+                                    for (const m of iv) { if (m[1]) add('I', m[1]); }
                                 }
                             }
 
-                            if (!video) {
-                                var scripts = document.querySelectorAll('script');
-                                for (var j = 0; j < scripts.length; j++) {
-                                    var txt = scripts[j].textContent || '';
-                                    if (txt.indexOf('video_url') !== -1 || txt.indexOf('video_versions') !== -1 || txt.indexOf('.mp4') !== -1) {
-                                        var m1 = txt.match(/"video_url"\s*:\s*"(https?:[^"]+)"/);
-                                        if (m1 && m1[1]) { video = m1[1]; break; }
-                                        var m2 = txt.match(/"video_versions"\s*:\s*\[\s*\{[^}]*?"url"\s*:\s*"(https?:[^"]+)"/);
-                                        if (m2 && m2[1]) { video = m2[1]; break; }
-                                    }
+                            var imgs = document.querySelectorAll('article img, img.EmbeddedMediaImage');
+                            for (var k = 0; k < imgs.length; k++) {
+                                var w = imgs[k].naturalWidth || imgs[k].width || 0;
+                                if (w >= 300 || imgs[k].className.indexOf('EmbeddedMediaImage') !== -1) {
+                                    add('I', imgs[k].currentSrc || imgs[k].src || '');
                                 }
                             }
 
-                            if (!image) {
-                                image = document.querySelector('meta[property="og:image"]')?.content
-                                    || document.querySelector('img.EmbeddedMediaImage')?.src
-                                    || '';
-                            }
-
-                            return video + '|||' + image;
+                            var fallbackImage = document.querySelector('meta[property="og:image"]')?.content || '';
+                            return items.join('@@') + '|||' + fallbackImage;
                         })();
                     """.trimIndent()
 
@@ -151,9 +165,8 @@ class EphemeralWebViewExtractor(
                         pollAttempts++
                         val isFinal = pollAttempts >= maxPolls
 
-                        // If we already intercepted a clean MP4 stream from WebView network traffic, finish immediately!
-                        if (interceptedMp4.get() != null) {
-                            completeIfVideoOrImage(interceptedMp4.get(), interceptedThumb.get(), isFinal)
+                        if (parsedUrl.kind == UrlKind.REEL && interceptedMp4.get() != null) {
+                            completeWithSlides(listOf(MediaType.VIDEO to interceptedMp4.get()!!), interceptedThumb.get(), isFinal)
                             return
                         }
 
@@ -167,14 +180,25 @@ class EphemeralWebViewExtractor(
                                 ?.replace("&amp;", "&")
                                 ?: ""
                             val parts = cleaned.split("|||")
-                            val videoUrl = parts.getOrNull(0)?.trim().orEmpty().takeIf { it.startsWith("http") }
-                            val imageUrl = parts.getOrNull(1)?.trim().orEmpty().takeIf { it.startsWith("http") }
-                            if (imageUrl != null) {
-                                interceptedThumb.compareAndSet(null, imageUrl)
+                            val rawList = parts.getOrNull(0).orEmpty()
+                                .split("@@")
+                                .mapNotNull { entry ->
+                                    val sep = entry.indexOf("::")
+                                    if (sep <= 0) return@mapNotNull null
+                                    val prefix = entry.substring(0, sep)
+                                    val url = entry.substring(sep + 2).trim()
+                                    if (!url.startsWith("http")) return@mapNotNull null
+                                    (if (prefix == "V") MediaType.VIDEO else MediaType.IMAGE) to url
+                                }
+                            val fallbackImage = parts.getOrNull(1)?.trim().orEmpty().takeIf { it.startsWith("http") }
+                            if (fallbackImage != null) {
+                                interceptedThumb.compareAndSet(null, fallbackImage)
                             }
 
-                            if (videoUrl != null || isFinal) {
-                                completeIfVideoOrImage(videoUrl, imageUrl, isFinal)
+                            val hasCarousel = rawList.size > 1
+                            val hasVideo = rawList.any { it.first == MediaType.VIDEO }
+                            if (hasCarousel || (parsedUrl.kind == UrlKind.REEL && hasVideo) || isFinal) {
+                                completeWithSlides(rawList, fallbackImage, isFinal)
                             } else {
                                 mainHandler.postDelayed({ schedulePoll(view) }, 600L)
                             }

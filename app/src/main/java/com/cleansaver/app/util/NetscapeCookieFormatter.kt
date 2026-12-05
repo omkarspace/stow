@@ -108,6 +108,35 @@ object NetscapeCookieFormatter {
         }.trim()
     }
 
+    /**
+     * Extracts a standard HTTP `Cookie` header (`k1=v1; k2=v2`) plus optional `csrftoken` value
+     * for [targetDomain] (e.g. `"instagram.com"`) from a Netscape `cookies.txt` file.
+     */
+    fun extractCookieHeaderForDomain(netscapeText: String, targetDomain: String): Pair<String, String?>? {
+        if (netscapeText.isBlank()) return null
+        val needle = targetDomain.removePrefix(".").lowercase()
+        val cookies = LinkedHashMap<String, String>()
+        netscapeText.lineSequence().forEach { rawLine ->
+            val line = rawLine.trim()
+            if (line.isBlank() || line.startsWith("#")) return@forEach
+            val cols = line.split('\t')
+            if (cols.size >= 7) {
+                val domain = cols[0].trim().removePrefix(".").lowercase()
+                if (domain == needle || domain.endsWith(".$needle")) {
+                    val name = cols[5].trim()
+                    val value = cols[6].trim()
+                    if (name.isNotBlank() && value.isNotBlank()) {
+                        cookies[name] = value
+                    }
+                }
+            }
+        }
+        if (cookies.isEmpty()) return null
+        val header = cookies.entries.joinToString("; ") { "${it.key}=${it.value}" }
+        val csrf = cookies["csrftoken"]
+        return header to csrf
+    }
+
     internal fun extractCookieDomain(urlOrHost: String): String {
         val stripped = urlOrHost
             .removePrefix("https://")

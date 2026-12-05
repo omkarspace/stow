@@ -140,7 +140,20 @@ class AppContainer(private val context: Context) {
 
     // Extractors & Media Engine
     val embedHttpExtractor: EmbedHttpExtractor by lazy {
-        EmbedHttpExtractor(okHttpClient)
+        EmbedHttpExtractor(
+            baseOkHttpClient = okHttpClient,
+            instagramCookiesProvider = {
+                val prefs = userPrefsRepository.getDownloadPrefsSnapshot()
+                if (prefs.cookiesEnabled && ytDlpEngine.hasCookies()) {
+                    com.cleansaver.app.util.NetscapeCookieFormatter.extractCookieHeaderForDomain(
+                        ytDlpEngine.readCookiesText(),
+                        "instagram.com"
+                    )
+                } else {
+                    null
+                }
+            }
+        )
     }
 
     val ephemeralWebViewExtractor: EphemeralWebViewExtractor by lazy {

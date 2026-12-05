@@ -15,6 +15,9 @@ import com.cleansaver.app.di.AppContainer
 import com.cleansaver.app.domain.model.AppError
 import com.cleansaver.app.domain.model.DownloadProgress
 import com.cleansaver.app.domain.model.MediaCandidate
+import com.cleansaver.app.domain.model.MediaType
+import com.cleansaver.app.domain.model.Platform
+import com.cleansaver.app.domain.model.UrlKind
 import com.cleansaver.app.domain.repository.UserPrefsRepository
 import com.cleansaver.app.domain.usecase.DownloadMediaUseCase
 import com.cleansaver.app.domain.usecase.EnqueuePlaylistUseCase
@@ -51,6 +54,44 @@ class ShareReceiverViewModel(
         viewModelScope.launch {
             _uiState.value = ShareSheetUiState.Loading
             val instantSave = userPrefsRepository.instantShareSave.first()
+            val parsedPreCheck = validateUrlUseCase(url).getOrNull()
+
+            // 1. Instagram Highlights: extract ALL photo + video slides first
+            if (parsedPreCheck != null && parsedPreCheck.platform == Platform.INSTAGRAM && parsedPreCheck.kind == UrlKind.HIGHLIGHT) {
+                val highlightRes = extractMediaUseCase(parsedPreCheck)
+                if (highlightRes.isSuccess) {
+                    val candidates = highlightRes.getOrThrow()
+                    if (candidates.isNotEmpty()) {
+                        if (instantSave) startDownload(candidates) else _uiState.value = ShareSheetUiState.PreviewReady(candidates)
+                        return@launch
+                    }
+                }
+                if (!instantSave) {
+                    val playlistRes = ytDlpEngine.fetchPlaylistInfo(parsedPreCheck.canonicalUrl)
+                    if (playlistRes.isSuccess && playlistRes.getOrThrow().entries.isNotEmpty()) {
+                        _uiState.value = ShareSheetUiState.PlaylistPickerReady(playlistRes.getOrThrow())
+                        return@launch
+                    }
+                }
+                val err = AppErrorMapper.fromThrowable(highlightRes.exceptionOrNull(), "Instagram Highlights require login cookies in Settings")
+                _uiState.value = ShareSheetUiState.Error(err)
+                return@launch
+            }
+
+            // 2. Instagram Carousels / Posts (/p/<code>/): preserve ALL slides before trying yt-dlp
+            var preExtractedPostCandidates: List<MediaCandidate> = emptyList()
+            if (parsedPreCheck != null && parsedPreCheck.platform == Platform.INSTAGRAM && parsedPreCheck.kind == UrlKind.POST) {
+                val postRes = extractMediaUseCase(parsedPreCheck)
+                if (postRes.isSuccess) {
+                    val slides = postRes.getOrThrow()
+                    val isMultiSlideOrPhoto = slides.size > 1 || (slides.size == 1 && slides.first().mediaType == MediaType.IMAGE)
+                    if (isMultiSlideOrPhoto) {
+                        if (instantSave) startDownload(slides) else _uiState.value = ShareSheetUiState.PreviewReady(slides)
+                        return@launch
+                    }
+                    preExtractedPostCandidates = slides
+                }
+            }
 
             if (!instantSave && YtDlpEngine.isPlaylistUrl(url)) {
                 val playlistRes = ytDlpEngine.fetchPlaylistInfo(url)
@@ -74,10 +115,14 @@ class ShareReceiverViewModel(
                 return@launch
             }
 
-            // Fallback to legacy extractor (for Instagram photos / carousels)
-            val validation = validateUrlUseCase(url)
-            if (validation.isSuccess) {
-                val extraction = extractMediaUseCase(validation.getOrThrow())
+            if (preExtractedPostCandidates.isNotEmpty()) {
+                if (instantSave) startDownload(preExtractedPostCandidates) else _uiState.value = ShareSheetUiState.PreviewReady(preExtractedPostCandidates)
+                return@launch
+            }
+
+            // Fallback to legacy extractor (for photos / carousels / Reddit galleries / TikTok slideshows)
+            if (parsedPreCheck != null) {
+                val extraction = extractMediaUseCase(parsedPreCheck)
                 if (extraction.isSuccess) {
                     val candidates = extraction.getOrThrow()
                     if (instantSave) {
