@@ -122,13 +122,14 @@ object InstagramMediaParser {
     ): List<MediaCandidate> {
         if (html.isBlank()) return emptyList()
 
-        // Normalize common JS-escaped JSON inside <script> tags
+        // Normalize common JS-escaped JSON inside <script> tags (order matters: double-escaped BEFORE single-escaped!)
         val normalized = html
+            .replace("\\\\\"", "\"")
             .replace("\\\"", "\"")
             .replace("\\\\/", "/")
             .replace("\\/", "/")
-            .replace("\\u0026", "&")
             .replace("\\\\u0026", "&")
+            .replace("\\u0026", "&")
 
         val anchors = listOf(
             "\"shortcode_media\":",
