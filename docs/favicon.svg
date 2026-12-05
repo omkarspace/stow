@@ -1,11 +1,23 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="108" height="108">
-  <rect width="108" height="108" rx="26" fill="#111214"/>
-  <rect x="6" y="6" width="96" height="96" rx="22" fill="none" stroke="#2B2E35" stroke-width="2"/>
-  <rect x="26" y="26" width="56" height="56" rx="14" fill="#1A1C20" stroke="#2B2E35" stroke-width="2"/>
-  <!-- Ceramic stow tray -->
-  <path d="M35 61V69C35 71.8 37.2 74 40 74H68C70.8 74 73 71.8 73 69V61H66V67.5H42V61H35Z" fill="#F4F3EE"/>
-  <!-- Signal Vermilion stow arrow -->
-  <path d="M54 34V57M54 57L43.5 46.5M54 57L64.5 46.5" stroke="#FF4D1C" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-  <!-- Tactile hardware status LED -->
-  <circle cx="71" cy="36" r="3.5" fill="#FF4D1C"/>
+  <defs>
+    <linearGradient id="ceramicGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F7F6F1"/>
+      <stop offset="100%" stop-color="#E7E4DB"/>
+    </linearGradient>
+    <radialGradient id="ledGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FF4D1C" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#FF4D1C" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <!-- Single Clean Tactile Ceramic Squircle (no inner box) -->
+  <rect x="2" y="2" width="104" height="104" rx="26" fill="url(#ceramicGrad)" stroke="#D6D2C8" stroke-width="1.2"/>
+  <!-- Subtle Top Bevel Highlight -->
+  <rect x="3.5" y="3.5" width="101" height="101" rx="24.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.7" stroke-width="1.2"/>
+  <!-- Sleek Dark Charcoal Shallow U-Tray -->
+  <path d="M27 69V73.5C27 77.6 30.4 81 34.5 81H73.5C77.6 81 81 77.6 81 73.5V69" fill="none" stroke="#2B2420" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Bold Solid Signal Vermilion Downward Arrow -->
+  <path d="M48 25H60C61.4 25 62.5 26.1 62.5 27.5V46.5H71.2C73.6 46.5 74.9 49.4 73.1 51.1L56.1 67.6C54.9 68.8 53.1 68.8 51.9 67.6L34.9 51.1C33.1 49.4 34.4 46.5 36.8 46.5H45.5V27.5C45.5 26.1 46.6 25 48 25Z" fill="#FF4D1C"/>
+  <!-- Glowing Signal Vermilion Status LED Dot -->
+  <circle cx="86" cy="22" r="9.5" fill="url(#ledGlow)"/>
+  <circle cx="86" cy="22" r="4.2" fill="#FF4D1C"/>
 </svg>

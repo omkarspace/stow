@@ -31,6 +31,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.cleansaver.app.R
 import com.cleansaver.app.core.util.StowHaptics
+import com.cleansaver.app.ui.theme.StowCeramic
 import com.cleansaver.app.ui.theme.StowCharcoal
 import com.cleansaver.app.ui.theme.StowGraphite
 import com.cleansaver.app.ui.theme.StowGunmetal
@@ -74,8 +75,8 @@ fun DisclaimerBottomSheet(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = StowGraphite,
-                            border = BorderStroke(1.dp, StowGunmetal),
+                            color = StowCeramic,
+                            border = BorderStroke(1.dp, StowGunmetal.copy(alpha = 0.22f)),
                             modifier = Modifier.size(38.dp)
                         ) {
                             Image(

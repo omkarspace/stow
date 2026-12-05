@@ -35,7 +35,23 @@
   </a>
 </div>
 
-*Designed with a **Tactile Hardware** visual identity (Ceramic `#F2F0E9`, Matte Charcoal `#111214`, Signal Vermilion `#FF4D1C`, dot-matrix canvas) featuring a **Thumb-First Dropzone**, **Visual Quality Deck**, **Activity Stack Queue**, and **Editorial Media Vault + Docked Audio Mini-Player** — using bundled offline **Space Grotesk**, **Plus Jakarta Sans**, and **JetBrains Mono** typography.*
+<br />
+
+### App Screens
+
+<div align="center">
+  <img src="docs/assets/producthunt/02-quality-deck-1270x760.png" alt="Stow Thumb-First Dropzone and Visual Quality Deck — 4K HDR MKV, 1080p MP4, MP3 320k, FLAC, Clip Trim, Subtitles" width="100%" />
+  <p><em><strong>Thumb-First Dropzone &amp; Visual Quality Deck</strong> — Clipboard link detection, quick format chips, native 4K HDR MKV / 1080p MP4 / MP3 320k / FLAC selection, clip trim, subtitles, and SponsorBlock.</em></p>
+</div>
+
+<br />
+
+<div align="center">
+  <img src="docs/assets/producthunt/03-stacks-vault-1270x760.png" alt="Stow Activity Stacks Queue and Biometric Media Vault with Docked Audio Mini-Player" width="100%" />
+  <p><em><strong>Activity Stacks Queue &amp; Media Vault</strong> — Live throughput telemetry, grouped carousel/highlight stacks, full-bleed masonry Media Vault, docked audio mini-player, and biometric vault lock.</em></p>
+</div>
+
+*Designed with a **Tactile Hardware** visual identity (Ceramic `#F2F0E9`, Matte Charcoal `#111214`, Signal Vermilion `#FF4D1C`, dot-matrix canvas) using bundled offline **Space Grotesk**, **Plus Jakarta Sans**, and **JetBrains Mono** typography.*
 
 ---
 

@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cleansaver.app.R
 import com.cleansaver.app.core.util.StowHaptics
+import com.cleansaver.app.ui.theme.StowCeramic
 import com.cleansaver.app.ui.theme.StowCharcoal
 import com.cleansaver.app.ui.theme.StowGraphite
 import com.cleansaver.app.ui.theme.StowGunmetal
@@ -130,8 +131,8 @@ fun StowCanvasHeader(
             if (showBrandMark) {
                 Surface(
                     shape = RoundedCornerShape(10.dp),
-                    color = StowCharcoal,
-                    border = BorderStroke(1.dp, StowGunmetal),
+                    color = StowCeramic,
+                    border = BorderStroke(1.dp, StowGunmetal.copy(alpha = 0.22f)),
                     modifier = Modifier.size(32.dp)
                 ) {
                     Image(
