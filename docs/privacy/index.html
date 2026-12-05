@@ -104,6 +104,12 @@
         </article>
       </div>
 
+      <div class="hw-block" style="margin-bottom:24px;">
+        <span class="feature-num">VERIFIABLE BUILDS &amp; SUPPLY-CHAIN TRUST</span>
+        <h3>Cryptographic Release Verification</h3>
+        <p style="margin-top:8px;">Every official release APK is built in public GitHub Actions workflows with Android’s encrypted <code>dependenciesInfo</code> blob stripped (<code>includeInApk = false</code>), audited continuously with <strong>OpenSSF Scorecard</strong>, and published with SHA-256 <code>checksums.txt</code> plus <strong>GitHub Build Provenance Attestations (Sigstore)</strong> — verifiable locally via <code>gh attestation verify &lt;apk&gt; --repo omkarspace/stow</code>.</p>
+      </div>
+
       <div class="hw-block">
         <span class="feature-num">COMPLETE NETWORK AUDIT</span>
         <h3>Every Network Connection Stow Can Make</h3>

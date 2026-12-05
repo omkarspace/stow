@@ -7,16 +7,22 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   release:
     name: Build Signed Per-ABI APKs & Publish Release
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
+        with:
+          persist-credentials: false
 
       - name: Set up JDK 17
         uses: actions/setup-java@v5
@@ -41,6 +47,7 @@ jobs:
             echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/stow-release.jks"
             echo "KEYSTORE_FILE=$RUNNER_TEMP/stow-release.jks" >> "$GITHUB_ENV"
           else
+            echo "::warning title=Ephemeral Signing Keystore::KEYSTORE_BASE64 secret is not configured. Generating a temporary keystore. Configure a permanent KEYSTORE_BASE64 before submitting to IzzyOnDroid/F-Droid so future updates keep the same signing certificate."
             keytool -genkeypair -v -keystore "$RUNNER_TEMP/stow-release.jks" \
               -storetype PKCS12 -keyalg RSA -keysize 2048 -validity 10000 \
               -alias stow -storepass stowrelease -keypass stowrelease \
@@ -64,6 +71,45 @@ jobs:
           sha256sum *.apk > checksums.txt
           cat checksums.txt
 
+      - name: Generate GitHub Build Provenance Attestations
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            app/build/outputs/apk/release/*.apk
+            app/build/outputs/apk/release/checksums.txt
+
+      - name: Optional VirusTotal Scan (if VIRUSTOTAL_API_KEY secret is set)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          VT_API_KEY: ${{ secrets.VIRUSTOTAL_API_KEY }}
+        run: |
+          {
+            echo ""
+            echo "### Verification & Trust"
+            echo "- **SHA-256 Checksums:** Run \`sha256sum -c checksums.txt\` after downloading."
+            echo "- **Build Provenance (Sigstore):** Run \`gh attestation verify <apk-file> --repo omkarspace/stow\` to cryptographically verify this APK was built directly from this repository on GitHub Actions."
+          } > "$RUNNER_TEMP/verification_notes.md"
+
+          if [ -n "$VT_API_KEY" ]; then
+            echo "- **VirusTotal Scans:**" >> "$RUNNER_TEMP/verification_notes.md"
+            for apk in app/build/outputs/apk/release/*.apk; do
+              name=$(basename "$apk")
+              sha=$(sha256sum "$apk" | awk '{print $1}')
+              # Upload for analysis (APKs > 32MB use VT upload_url endpoint)
+              size=$(stat -c%s "$apk")
+              if [ "$size" -gt 33554432 ]; then
+                upload_url=$(curl -sf -H "x-apikey: $VT_API_KEY" "https://www.virustotal.com/api/v3/files/upload_url" | jq -r '.data // empty')
+                if [ -n "$upload_url" ]; then
+                  curl -sf -H "x-apikey: $VT_API_KEY" -F "file=@$apk" "$upload_url" > /dev/null || true
+                fi
+              else
+                curl -sf -H "x-apikey: $VT_API_KEY" -F "file=@$apk" "https://www.virustotal.com/api/v3/files" > /dev/null || true
+              fi
+              echo "  - \`$name\`: [View VirusTotal Report](https://www.virustotal.com/gui/file/$sha)" >> "$RUNNER_TEMP/verification_notes.md"
+            done
+          fi
+
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         env:
@@ -75,3 +121,7 @@ jobs:
             app/build/outputs/apk/release/checksums.txt \
             --title "Stow $TAG" \
             --generate-notes
+          EXISTING_BODY=$(gh release view "$TAG" --json body --jq '.body')
+          printf '%s\n' "$EXISTING_BODY" > "$RUNNER_TEMP/full_notes.md"
+          cat "$RUNNER_TEMP/verification_notes.md" >> "$RUNNER_TEMP/full_notes.md"
+          gh release edit "$TAG" --notes-file "$RUNNER_TEMP/full_notes.md"

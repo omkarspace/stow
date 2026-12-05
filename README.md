@@ -11,6 +11,7 @@
 [![Website](https://img.shields.io/badge/Website-omkarspace.github.io%2Fstow-FF4D1C?style=for-the-badge&labelColor=111214)](https://omkarspace.github.io/stow/)
 [![Latest Release](https://img.shields.io/github/v/release/omkarspace/stow?style=for-the-badge&color=FF4D1C&labelColor=111214)](https://github.com/omkarspace/stow/releases/latest)
 [![Android CI](https://img.shields.io/github/actions/workflow/status/omkarspace/stow/ci.yml?style=for-the-badge&label=CI&color=3CD08C&labelColor=111214)](https://github.com/omkarspace/stow/actions)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/omkarspace/stow/badge?style=for-the-badge)](https://scorecard.dev/viewer/?uri=github.com/omkarspace/stow)
 [![License: MIT](https://img.shields.io/github/license/omkarspace/stow?style=for-the-badge&color=F2F0E9&labelColor=111214)](LICENSE)
 [![Downloads](https://img.shields.io/github/downloads/omkarspace/stow/total?style=for-the-badge&color=FF4D1C&labelColor=111214)](https://github.com/omkarspace/stow/releases)
 [![Android API](https://img.shields.io/badge/Android-10--15%20(API%2029--35)-F2F0E9?style=for-the-badge&labelColor=111214)](https://github.com/omkarspace/stow/releases/latest)
@@ -115,11 +116,18 @@ Stow supports **1,000+ websites** via `yt-dlp` plus native photo/carousel fallba
 
 1. Go to the [**Latest GitHub Release**](https://github.com/omkarspace/stow/releases/latest).
 2. Download the APK matching your phone's architecture:
-   - **`stow-v3.2.0-arm64-v8a.apk`** — Recommended for almost all modern Android phones (2018+).
-   - **`stow-v3.2.0-armeabi-v7a.apk`** — Older 32-bit Android devices.
-   - **`stow-v3.2.0-x86_64.apk`** — Android emulators / Chromebooks.
+   - **`stow-v3.2.1-arm64-v8a.apk`** — Recommended for almost all modern Android phones (2018+).
+   - **`stow-v3.2.1-armeabi-v7a.apk`** — Older 32-bit Android devices.
+   - **`stow-v3.2.1-x86_64.apk`** — Android emulators / Chromebooks.
 3. Open the downloaded `.apk` and allow *"Install from this source"* if prompted.
-4. *(Optional)* Verify file integrity against the attached `checksums.txt` (`sha256sum`).
+4. *(Optional)* Verify APK authenticity before installing:
+   ```bash
+   # Verify SHA-256 checksum
+   sha256sum -c checksums.txt
+
+   # Verify cryptographic GitHub Build Provenance (Sigstore)
+   gh attestation verify stow-v3.2.1-arm64-v8a.apk --repo omkarspace/stow
+   ```
 
 ### Auto-Updates via Obtainium
 Track Stow directly from GitHub Releases in [**Obtainium**](https://github.com/ImranR98/Obtainium) by adding `https://github.com/omkarspace/stow` — Obtainium automatically picks your device's ABI APK (`arm64-v8a` / `armeabi-v7a` / `x86_64`).
@@ -184,6 +192,7 @@ Generated APKs will be located in `app/build/outputs/apk/debug/`.
 - **Zero Logins Required:** Works immediately on install. Optional local `cookies.txt` import stays 100% on-device with 1-tap deletion.
 - **Incognito Mode & Hardened Biometric Vault:** Save directly to Gallery without logging history, and lock the Library behind biometrics with `FLAG_SECURE` screen-capture protection and automatic background re-lock.
 - **Scoped Storage Only:** Uses Android's official `MediaStore` API — no `MANAGE_EXTERNAL_STORAGE` permission.
+- **Verifiable Releases & Security Policy:** Every release is built transparently in GitHub Actions with SHA-256 checksums and Sigstore build provenance attestations. See [SECURITY.md](SECURITY.md) for verification commands and vulnerability disclosure.
 
 | Permission | Why Stow Needs It |
 | :--- | :--- |
@@ -205,7 +214,7 @@ Yes. Stow is 100% free, open-source, and ad-free. You can inspect the entire Kot
 <details>
 <summary><strong>Which APK file should I download from GitHub Releases?</strong></summary>
 
-Download **`app-arm64-v8a-release.apk`** for virtually any Android phone released in the last 7+ years. Use `armeabi-v7a` only for older 32-bit devices, or `x86_64` for Android emulators.
+Download **`stow-v3.2.1-arm64-v8a.apk`** (the `arm64-v8a` build from the latest release) for virtually any Android phone released in the last 7+ years. Use `armeabi-v7a` only for older 32-bit devices, or `x86_64` for Android emulators.
 </details>
 
 <details>

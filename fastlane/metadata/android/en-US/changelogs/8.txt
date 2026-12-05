@@ -1,0 +1,5 @@
+v3.2.1 — Verifiable Builds & Supply-Chain Hardening
+• Signed with permanent release certificate (SHA-256 published in SECURITY.md)
+• Added Sigstore GitHub Build Provenance Attestations for every APK
+• Enabled OpenSSF Scorecard automated security auditing & Dependabot updates
+• Complete IzzyOnDroid / F-Droid Fastlane metadata, icon, banner & screenshots
