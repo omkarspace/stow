@@ -36,6 +36,8 @@
   --fg: var(--ink-dark);
   --fg-muted: var(--ink-dark-muted);
   --dot: rgba(244, 243, 238, 0.075);
+  --card-bg: #14161A;
+  --border: #2E323C;
 }
 
 *, *::before, *::after {
@@ -45,6 +47,8 @@
 html {
   scroll-behavior: smooth;
   -webkit-text-size-adjust: 100%;
+  overflow-x: clip;
+  max-width: 100%;
 }
 
 body {
@@ -56,7 +60,49 @@ body {
   color: var(--fg);
   line-height: 1.6;
   transition: background-color 0.25s ease, color 0.25s ease;
-  overflow-x: hidden;
+  overflow-x: clip;
+  max-width: 100%;
+}
+
+section[id] {
+  scroll-margin-top: 84px;
+}
+
+code {
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+}
+
+.hw-block code,
+.answer-box code,
+.faq-item code,
+.table-wrap code,
+.flow-step code {
+  background: rgba(255, 255, 255, 0.08);
+  color: #F4F3EE;
+}
+
+.copy-row code {
+  background: transparent;
+  padding: 0;
+  border-radius: 0;
+}
+
+/* Prevent CSS Grid blowout on narrow viewports */
+.hero-grid > *,
+.grid-2 > *,
+.grid-3 > *,
+.flow-strip > *,
+.gallery-grid > *,
+.install-grid > *,
+.checker-result > *,
+.spec-strip > *,
+.footer-grid > * {
+  min-width: 0;
+  max-width: 100%;
 }
 
 a {
@@ -313,6 +359,8 @@ a {
   flex-direction: column;
   align-items: center;
   gap: 14px;
+  width: 100%;
+  max-width: 100%;
 }
 
 .phone-tabs {
@@ -324,6 +372,7 @@ a {
   padding: 5px;
   border-radius: 14px;
   border: 1px solid var(--gunmetal);
+  max-width: 100%;
 }
 
 .phone-tab {
@@ -529,13 +578,14 @@ a {
   display: inline-flex;
   justify-content: center;
   padding: 4px;
+  max-width: 100%;
 }
 
 .phone-halo::before {
   content: '';
   position: absolute;
-  inset: -18px -22px;
-  background: radial-gradient(circle at 55% 48%, rgba(255, 77, 28, 0.28), rgba(255, 77, 28, 0.08) 42%, transparent 72%);
+  inset: -14px;
+  background: radial-gradient(circle at 55% 48%, rgba(255, 77, 28, 0.26), rgba(255, 77, 28, 0.08) 42%, transparent 72%);
   filter: blur(18px);
   pointer-events: none;
   z-index: 0;
@@ -603,6 +653,14 @@ button.p-tile:hover {
   margin-bottom: 30px;
 }
 
+.section-header h1 {
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 4.2vw, 3.1rem);
+  letter-spacing: -0.032em;
+  line-height: 1.08;
+  margin: 0 0 12px;
+}
+
 .section-header h2 {
   font-family: var(--font-display);
   font-size: clamp(1.75rem, 3.2vw, 2.55rem);
@@ -647,8 +705,9 @@ button.p-tile:hover {
 }
 
 .checker-input {
-  flex: 1;
-  min-width: 240px;
+  flex: 1 1 220px;
+  min-width: 0;
+  width: 100%;
   padding: 14px 16px;
   border-radius: 13px;
   border: 1px solid var(--gunmetal);
@@ -1143,11 +1202,20 @@ details.faq-item .faq-body {
   padding: 10px 13px;
   margin-bottom: 14px;
   color: var(--ink-dark-muted);
+  min-width: 0;
+}
+
+.abi-meta span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
 }
 
 .abi-meta strong {
   color: var(--green);
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .qr-card {
@@ -1181,6 +1249,8 @@ details.faq-item .faq-body {
   border: 1px solid var(--gunmetal);
   border-radius: 12px;
   padding: 10px 12px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .copy-row code {
@@ -1190,6 +1260,8 @@ details.faq-item .faq-body {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  min-width: 0;
+  flex: 1;
 }
 
 .copy-btn {
@@ -1375,6 +1447,12 @@ details.faq-item .faq-body {
 }
 
 @media (max-width: 768px) {
+  .desktop-only {
+    display: none !important;
+  }
+  .site-footer {
+    padding-bottom: 92px;
+  }
   .sticky-mobile-bar {
     position: fixed;
     left: 12px;
@@ -1421,6 +1499,21 @@ details.faq-item .faq-body {
 }
 
 @media (max-width: 600px) {
+  .container {
+    padding: 0 16px;
+  }
+  .hero {
+    padding: 34px 0 28px;
+  }
+  .section {
+    padding: 44px 0;
+  }
+  .hw-block {
+    padding: 20px 18px;
+  }
+  .answer-box {
+    padding: 18px 16px;
+  }
   .grid-2,
   .spec-strip {
     grid-template-columns: 1fr;
@@ -1430,5 +1523,31 @@ details.faq-item .faq-body {
   }
   .live-led {
     display: none;
+  }
+  .phone-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: 100%;
+  }
+  .phone-tab {
+    text-align: center;
+    padding: 8px 6px;
+    font-size: 0.68rem;
+  }
+  .phone-halo::before {
+    inset: -6px;
+  }
+  .cta-row .btn {
+    white-space: normal;
+    text-align: center;
+  }
+  .checker-form .btn {
+    width: 100%;
+  }
+  .maker-note {
+    padding: 18px;
+  }
+  .maker-note-copy {
+    align-items: flex-start;
   }
 }

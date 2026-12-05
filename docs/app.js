@@ -5,8 +5,13 @@
   const root = document.documentElement;
   root.classList.add('js-ready');
 
-  // 1. Light/Dark Theme Toggle (persisted in localStorage)
-  const savedTheme = localStorage.getItem('stow_web_theme');
+  // 1. Light/Dark Theme Toggle (persisted safely in localStorage)
+  let savedTheme = null;
+  try {
+    savedTheme = localStorage.getItem('stow_web_theme');
+  } catch (_) {
+    savedTheme = null;
+  }
   if (savedTheme === 'dark' || savedTheme === 'light') {
     root.setAttribute('data-theme', savedTheme);
   } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
@@ -23,7 +28,11 @@
     btn.addEventListener('click', () => {
       const next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
       root.setAttribute('data-theme', next);
-      localStorage.setItem('stow_web_theme', next);
+      try {
+        localStorage.setItem('stow_web_theme', next);
+      } catch (_) {
+        /* ignore private-mode storage errors */
+      }
       syncIcon();
     });
   });
@@ -424,7 +433,7 @@
     heroObs.observe(heroEl);
   }
 
-  // 8. Smooth Scroll-Reveal Micro-Animations
+  // 8. Smooth Scroll-Reveal Micro-Animations (with strict visibility failsafe)
   const revealEls = document.querySelectorAll('.reveal');
   if (revealEls.length > 0) {
     if (!reducedMotion && 'IntersectionObserver' in window) {
@@ -437,9 +446,20 @@
             }
           });
         },
-        { threshold: 0.08 }
+        { threshold: 0.01, rootMargin: '0px 0px 120px 0px' }
       );
-      revealEls.forEach((el) => revealObs.observe(el));
+      revealEls.forEach((el) => {
+        const rect = el.getBoundingClientRect();
+        if (rect.top < window.innerHeight + 80) {
+          el.classList.add('in');
+        } else {
+          revealObs.observe(el);
+        }
+      });
+      // Failsafe: never leave any section hidden
+      window.setTimeout(() => {
+        revealEls.forEach((el) => el.classList.add('in'));
+      }, 1200);
     } else {
       revealEls.forEach((el) => el.classList.add('in'));
     }
