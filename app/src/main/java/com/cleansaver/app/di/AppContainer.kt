@@ -182,7 +182,9 @@ class AppContainer(private val context: Context) {
             queueTaskDao = queueTaskDao,
             userPrefsRepository = userPrefsRepository,
             json = json,
-            applicationScope = applicationScope
+            applicationScope = applicationScope,
+            mediaStoreWriter = mediaStoreWriter,
+            downloadedMediaDao = downloadedMediaDao
         )
     }
 

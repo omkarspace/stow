@@ -9,6 +9,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,6 +30,8 @@ import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -50,6 +54,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.cleansaver.app.core.config.AppConfig
 import com.cleansaver.app.core.util.AndroidIntentHelper
+import com.cleansaver.app.ui.components.CookieWebViewDialog
 import com.cleansaver.app.ui.components.StowCanvasHeader
 import com.cleansaver.app.ui.components.StowDarkBlock
 import com.cleansaver.app.ui.library.LibraryViewModel
@@ -70,6 +75,7 @@ import com.cleansaver.app.ui.theme.SuccessGreenDark
 import com.cleansaver.app.util.LibraryBackupManager
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     viewModel: SettingsViewModel,
@@ -88,6 +94,7 @@ fun SettingsScreen(
     var showClearConfirm by remember { mutableStateOf(false) }
     var showDiagnostics by remember { mutableStateOf(false) }
     var showNetworkTransparency by remember { mutableStateOf(false) }
+    var showCookieGenerator by remember { mutableStateOf(false) }
     var advancedExpanded by remember { mutableStateOf(false) }
     var albumDraft by remember(state.customAlbumName) { mutableStateOf(state.customAlbumName) }
     var customArgsDraft by remember(state.customYtDlpArgs) { mutableStateOf(state.customYtDlpArgs) }
@@ -182,6 +189,14 @@ fun SettingsScreen(
                 checked = state.wifiOnlyDownloads,
                 onCheckedChange = viewModel::setWifiOnlyDownloads
             )
+
+            SettingsDivider()
+            SettingsToggleRow(
+                title = "Download only while charging",
+                subtitle = "Wait for power connection and auto-resume when plugged in",
+                checked = state.chargingOnlyDownloads,
+                onCheckedChange = viewModel::setChargingOnlyDownloads
+            )
         }
 
         // Block 2: Downloads & Storage
@@ -198,10 +213,31 @@ fun SettingsScreen(
 
             SettingsDivider()
             SettingsChipGroup(
-                label = "File naming",
-                options = listOf("DEFAULT" to "STOW_TITLE", "CREATOR_DATE" to "CREATOR_TITLE"),
-                selectedValue = state.fileNamingPattern,
-                onSelect = viewModel::setFileNamingPattern
+                label = "Video codec & container",
+                options = listOf("MP4" to "MP4 (H.264)", "MKV" to "MKV (VP9/AV1 4K)"),
+                selectedValue = state.videoContainerPreference,
+                onSelect = viewModel::setVideoContainerPreference
+            )
+
+            SettingsDivider()
+            SettingsChipGroup(
+                label = "Filename template",
+                options = listOf(
+                    "{title}" to "STOW_TITLE",
+                    "{creator}_{title}" to "CREATOR_TITLE",
+                    "{date}_{title}" to "DATE_TITLE",
+                    "{platform}_{creator}_{title}" to "SITE_CREATOR"
+                ),
+                selectedValue = state.filenameTemplate,
+                onSelect = viewModel::setFilenameTemplate
+            )
+
+            SettingsDivider()
+            SettingsToggleRow(
+                title = "Sort into platform subfolders",
+                subtitle = "Save into Stow/YouTube, Stow/Instagram, Stow/TikTok, etc.",
+                checked = state.sortByPlatformSubfolder,
+                onCheckedChange = viewModel::setSortByPlatformSubfolder
             )
 
             SettingsDivider()
@@ -319,10 +355,45 @@ fun SettingsScreen(
             SettingsDivider()
             SettingsToggleRow(
                 title = "SponsorBlock",
-                subtitle = "Automatically remove sponsor segments on YouTube",
+                subtitle = "Automatically remove unwanted segments on YouTube",
                 checked = state.sponsorBlockEnabled,
                 onCheckedChange = viewModel::setSponsorBlockEnabled
             )
+            AnimatedVisibility(visible = state.sponsorBlockEnabled) {
+                val activeCats = remember(state.sponsorBlockCategories) {
+                    state.sponsorBlockCategories.split(",").map { it.trim().lowercase() }.toSet()
+                }
+                Column {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(
+                            "sponsor" to "Sponsor",
+                            "intro" to "Intro",
+                            "outro" to "Outro",
+                            "selfpromo" to "Self-Promo",
+                            "interaction" to "Like/Sub",
+                            "music_offtopic" to "Non-Music"
+                        ).forEach { (key, label) ->
+                            val selected = activeCats.contains(key)
+                            FilterChip(
+                                selected = selected,
+                                onClick = { viewModel.toggleSponsorBlockCategory(key) },
+                                label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+                                shape = RoundedCornerShape(10.dp),
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = StowLavender,
+                                    selectedLabelColor = StowPineDark,
+                                    containerColor = StowPineElevated,
+                                    labelColor = StowInkMutedOnDark
+                                )
+                            )
+                        }
+                    }
+                }
+            }
 
             SettingsDivider()
             SettingsChipGroup(
@@ -371,6 +442,15 @@ fun SettingsScreen(
             )
             Spacer(modifier = Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = { showCookieGenerator = true },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = StowLavender, contentColor = StowPineDark),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("SIGN IN (WEBVIEW)", style = MaterialTheme.typography.labelSmall)
+                }
                 OutlinedButton(
                     onClick = {
                         val clip = AndroidIntentHelper.readClipboardText(context)
@@ -386,19 +466,18 @@ fun SettingsScreen(
                     border = BorderStroke(1.dp, StowPineMuted),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text("PASTE COOKIES", style = MaterialTheme.typography.labelSmall, color = StowLavender)
+                    Text("PASTE TEXT", style = MaterialTheme.typography.labelSmall, color = StowLavender)
                 }
-                if (state.hasCookies) {
-                    OutlinedButton(
-                        onClick = {
-                            viewModel.clearCookies()
-                            scope.launch { snackbarHostState.showSnackbar("Deleted all local cookies") }
-                        },
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, StowPineMuted)
-                    ) {
-                        Text("DELETE", style = MaterialTheme.typography.labelSmall, color = ErrorRedDark)
+            }
+            if (state.hasCookies) {
+                Spacer(modifier = Modifier.height(6.dp))
+                TextButton(
+                    onClick = {
+                        viewModel.clearCookies()
+                        scope.launch { snackbarHostState.showSnackbar("Deleted all local cookies") }
                     }
+                ) {
+                    Text("DELETE STORED COOKIES", style = MaterialTheme.typography.labelSmall, color = ErrorRedDark)
                 }
             }
 
@@ -580,8 +659,8 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Library backup (JSON)", style = MaterialTheme.typography.titleMedium, color = StowInkOnDark)
-                            Text("Export or restore favorites, tags & metadata", style = MaterialTheme.typography.bodySmall, color = StowInkMutedOnDark)
+                            Text("Backup settings & history (JSON)", style = MaterialTheme.typography.titleMedium, color = StowInkOnDark)
+                            Text("Export or restore preferences, presets & library metadata", style = MaterialTheme.typography.bodySmall, color = StowInkMutedOnDark)
                         }
                         Row {
                             TextButton(onClick = {
@@ -589,7 +668,7 @@ fun SettingsScreen(
                                 if (clip.isBlank()) {
                                     scope.launch { snackbarHostState.showSnackbar("Copy backup JSON to clipboard first") }
                                 } else {
-                                    libraryViewModel.importBackupJson(clip) { msg ->
+                                    viewModel.importFullBackupJson(clip) { msg ->
                                         scope.launch { snackbarHostState.showSnackbar(msg) }
                                     }
                                 }
@@ -597,10 +676,8 @@ fun SettingsScreen(
                                 Text("IMPORT", color = StowInkOnDark, style = MaterialTheme.typography.labelSmall)
                             }
                             TextButton(onClick = {
-                                if (libraryState.items.isEmpty()) {
-                                    scope.launch { snackbarHostState.showSnackbar("Library is empty") }
-                                } else {
-                                    LibraryBackupManager.shareBackupJson(context, libraryState.items)
+                                viewModel.buildSettingsBackupPayload { settingsPayload ->
+                                    LibraryBackupManager.shareFullBackupJson(context, settingsPayload, libraryState.items)
                                 }
                             }) {
                                 Icon(Icons.Default.FileDownload, contentDescription = null, tint = StowLavender, modifier = Modifier.size(15.dp))
@@ -668,6 +745,20 @@ fun SettingsScreen(
                 )
             }
         }
+    }
+
+    if (showCookieGenerator) {
+        CookieWebViewDialog(
+            onCookiesCaptured = { netscapeCookies, siteLabel ->
+                showCookieGenerator = false
+                if (viewModel.mergeCookiesFromWebView(netscapeCookies)) {
+                    scope.launch { snackbarHostState.showSnackbar("Saved $siteLabel cookies locally") }
+                } else {
+                    scope.launch { snackbarHostState.showSnackbar("Could not save $siteLabel cookies") }
+                }
+            },
+            onDismiss = { showCookieGenerator = false }
+        )
     }
 
     if (showDiagnostics) {

@@ -1,0 +1,14 @@
+<resources>
+    <string name="app_name">Stow</string>
+    <string name="paste_link">Tempel Tautan</string>
+    <string name="download">Unduh</string>
+    <string name="saving_to_gallery">Menyimpan ke Galeri…</string>
+    <string name="saved_to_gallery">Tersimpan di Galeri!</string>
+    <string name="error_invalid_url">Masukkan tautan http:// atau https:// yang valid dari situs yang didukung.</string>
+    <string name="error_stories_unsupported">Story memerlukan cookie login di Pengaturan.</string>
+    <string name="error_private_account">Tidak dapat mengakses media privat tanpa cookie.</string>
+    <string name="error_post_not_found">Media tidak ditemukan atau telah dihapus.</string>
+    <string name="error_network_rate_limited">Batas permintaan tercapai. Coba lagi nanti atau tambahkan cookie di Pengaturan.</string>
+    <string name="error_parser_outdated">Gagal mengekstrak tautan. Coba perbarui yt-dlp (Nightly) di Pengaturan.</string>
+    <string name="error_no_internet">Tidak ada koneksi internet.</string>
+</resources>

@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Label
 import androidx.compose.material.icons.filled.MoreVert
@@ -118,7 +119,8 @@ import kotlinx.coroutines.launch
 @Composable
 fun LibraryScreen(
     viewModel: LibraryViewModel,
-    snackbarHostState: SnackbarHostState
+    snackbarHostState: SnackbarHostState,
+    onRedownloadUrl: (String) -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsState()
     val context = LocalContext.current
@@ -269,6 +271,8 @@ fun LibraryScreen(
                                         "NEWEST" to "Newest first",
                                         "OLDEST" to "Oldest first",
                                         "LARGEST" to "Largest file",
+                                        "DURATION" to "Longest duration",
+                                        "PLATFORM" to "Platform A–Z",
                                         "CREATOR" to "Creator A–Z"
                                     ).forEach { (key, label) ->
                                         DropdownMenuItem(
@@ -387,6 +391,7 @@ fun LibraryScreen(
                     val isVideo = item.mediaType == "VIDEO"
                     val isAudio = item.mediaType == "AUDIO"
                     val isSelected = state.selectedIds.contains(item.id)
+                    val isMissing = state.missingFileIds.contains(item.id)
 
                     // Full-Bleed 4:5 Media Tile
                     Surface(
@@ -398,17 +403,10 @@ fun LibraryScreen(
                                 onClick = {
                                     if (inSelectionMode) {
                                         viewModel.toggleSelect(item.id)
-                                    } else if (isAudio) {
-                                        try {
-                                            val playIntent = Intent(Intent.ACTION_VIEW).apply {
-                                                setDataAndType(Uri.parse(item.mediaStoreUri), "audio/*")
-                                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                            }
-                                            context.startActivity(playIntent)
-                                        } catch (_: Exception) {
-                                            previewItem = item
-                                        }
+                                    } else if (isMissing && item.sourceUrl.isNotBlank()) {
+                                        onRedownloadUrl(item.sourceUrl)
                                     } else {
+                                        // Play both Audio & Video inside Stow's built-in Media3 player
                                         previewItem = item
                                     }
                                 },
@@ -502,6 +500,7 @@ fun LibraryScreen(
                                 )
                             } else {
                                 val badgeText = when {
+                                    isMissing -> "RE-DOWNLOAD"
                                     item.durationSec > 0 -> formatDuration(item.durationSec)
                                     isAudio -> "AUDIO"
                                     isVideo -> "VIDEO"
@@ -509,7 +508,7 @@ fun LibraryScreen(
                                 }
                                 Surface(
                                     shape = RoundedCornerShape(7.dp),
-                                    color = StowPineDark.copy(alpha = 0.78f),
+                                    color = if (isMissing) ErrorRedDark else StowPineDark.copy(alpha = 0.78f),
                                     modifier = Modifier
                                         .align(Alignment.TopEnd)
                                         .padding(8.dp)
@@ -656,6 +655,14 @@ fun LibraryScreen(
                     }
                 )
                 if (item.sourceUrl.startsWith("http")) {
+                    ActionSheetRow(
+                        icon = Icons.Default.Download,
+                        label = "Re-download from source",
+                        onClick = {
+                            actionSheetItem = null
+                            onRedownloadUrl(item.sourceUrl)
+                        }
+                    )
                     ActionSheetRow(
                         icon = Icons.Default.OpenInNew,
                         label = "Open original link",

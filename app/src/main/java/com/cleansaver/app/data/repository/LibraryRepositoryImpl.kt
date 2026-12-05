@@ -83,9 +83,11 @@ class LibraryRepositoryImpl(
     override suspend fun pruneDeletedEntries() = withContext(Dispatchers.IO) {
         try {
             val allItems = downloadedMediaDao.observeAll().first()
+            // Only prune entries that have NO sourceUrl to re-download from;
+            // entries with a sourceUrl stay visible with a one-tap "Re-download" badge!
             val toDeleteIds = mutableListOf<Long>()
             for (item in allItems) {
-                if (item.mediaStoreUri.isBlank()) continue
+                if (item.mediaStoreUri.isBlank() || item.sourceUrl.isNotBlank()) continue
                 val exists = try {
                     context.contentResolver.openAssetFileDescriptor(Uri.parse(item.mediaStoreUri), "r")?.use { }
                     true
@@ -100,6 +102,29 @@ class LibraryRepositoryImpl(
                 downloadedMediaDao.deleteByIds(toDeleteIds)
             }
         } catch (_: Exception) {}
+    }
+
+    override suspend fun findMissingFileIds(): Set<Long> = withContext(Dispatchers.IO) {
+        val missing = HashSet<Long>()
+        try {
+            val allItems = downloadedMediaDao.observeAll().first()
+            for (item in allItems) {
+                if (item.mediaStoreUri.isBlank()) {
+                    missing.add(item.id)
+                    continue
+                }
+                val exists = try {
+                    context.contentResolver.openAssetFileDescriptor(Uri.parse(item.mediaStoreUri), "r")?.use { }
+                    true
+                } catch (_: Exception) {
+                    false
+                }
+                if (!exists) {
+                    missing.add(item.id)
+                }
+            }
+        } catch (_: Exception) {}
+        missing
     }
 
     override suspend fun importBackupEntries(entries: List<LibraryBackupEntry>): Result<Int> = withContext(Dispatchers.IO) {

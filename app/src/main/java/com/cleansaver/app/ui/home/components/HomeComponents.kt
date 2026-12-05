@@ -110,6 +110,7 @@ fun HomeErrorCard(
                 }
             } else if (error is AppError.CookiesRequired ||
                 error is AppError.WifiOnlyBlocked ||
+                error is AppError.ChargingOnlyBlocked ||
                 error is AppError.PrivateAccountNotSupported
             ) {
                 TextButton(onClick = onOpenSettings) {

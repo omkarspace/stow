@@ -2,9 +2,12 @@ package com.cleansaver.app.data.local
 
 import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
+import android.os.BatteryManager
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import com.cleansaver.app.core.config.AppConfig
@@ -69,6 +72,19 @@ class MediaStoreWriter(
             caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
     }
 
+    fun isCharging(): Boolean {
+        return try {
+            val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            val status = intent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+            val plugged = intent?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0
+            status == BatteryManager.BATTERY_STATUS_CHARGING ||
+                status == BatteryManager.BATTERY_STATUS_FULL ||
+                plugged != 0
+        } catch (_: Exception) {
+            true
+        }
+    }
+
     suspend fun publishLocalFile(
         sourceFile: File,
         fileName: String,
@@ -76,20 +92,46 @@ class MediaStoreWriter(
         options: SaveOptions = SaveOptions()
     ): Result<SavedFileMeta> = withContext(Dispatchers.IO) {
         val album = options.albumName.ifBlank { "Stow" }
-        val (collection, relativePath, mimeType) = when (mediaType) {
-            MediaType.VIDEO -> Triple(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, "Movies/$album", "video/mp4")
-            MediaType.AUDIO -> Triple(
+        val lowerName = fileName.lowercase(Locale.US)
+        val isSubtitleDoc = lowerName.endsWith(".srt") || lowerName.endsWith(".vtt") || lowerName.endsWith(".ass")
+        val (collection, relativePath, mimeType) = when {
+            isSubtitleDoc -> Triple(
+                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                "Download/$album",
+                if (lowerName.endsWith(".vtt")) "text/vtt" else "text/plain"
+            )
+            mediaType == MediaType.VIDEO -> Triple(
+                MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+                "Movies/$album",
+                when {
+                    lowerName.endsWith(".mkv") -> "video/x-matroska"
+                    lowerName.endsWith(".webm") -> "video/webm"
+                    lowerName.endsWith(".mov") -> "video/quicktime"
+                    else -> "video/mp4"
+                }
+            )
+            mediaType == MediaType.AUDIO -> Triple(
                 MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
                 "Music/$album",
                 when {
-                    fileName.endsWith(".mp3", ignoreCase = true) -> "audio/mpeg"
-                    fileName.endsWith(".opus", ignoreCase = true) -> "audio/opus"
-                    fileName.endsWith(".ogg", ignoreCase = true) -> "audio/ogg"
-                    fileName.endsWith(".flac", ignoreCase = true) -> "audio/flac"
+                    lowerName.endsWith(".mp3") -> "audio/mpeg"
+                    lowerName.endsWith(".opus") -> "audio/opus"
+                    lowerName.endsWith(".ogg") -> "audio/ogg"
+                    lowerName.endsWith(".flac") -> "audio/flac"
+                    lowerName.endsWith(".wav") -> "audio/wav"
                     else -> "audio/mp4"
                 }
             )
-            MediaType.IMAGE -> Triple(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "Pictures/$album", "image/jpeg")
+            else -> Triple(
+                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                "Pictures/$album",
+                when {
+                    lowerName.endsWith(".png") -> "image/png"
+                    lowerName.endsWith(".webp") -> "image/webp"
+                    lowerName.endsWith(".gif") -> "image/gif"
+                    else -> "image/jpeg"
+                }
+            )
         }
 
         val values = ContentValues().apply {

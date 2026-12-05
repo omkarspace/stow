@@ -1,0 +1,14 @@
+<resources>
+    <string name="app_name">Stow</string>
+    <string name="paste_link">لصق الرابط</string>
+    <string name="download">تنزيل</string>
+    <string name="saving_to_gallery">جارٍ الحفظ في المعرض…</string>
+    <string name="saved_to_gallery">تم الحفظ في المعرض!</string>
+    <string name="error_invalid_url">يرجى إدخال رابط http:// أو https:// صالح من موقع مدعوم.</string>
+    <string name="error_stories_unsupported">تتطلب القصص ملفات تعريف الارتباط في الإعدادات.</string>
+    <string name="error_private_account">لا يمكن الوصول إلى الوسائط الخاصة بدون ملفات تعريف الارتباط.</string>
+    <string name="error_post_not_found">الوسائط غير موجودة أو تمت إزالتها.</string>
+    <string name="error_network_rate_limited">تم تجاوز حد الطلبات. حاول لاحقًا أو أضف ملفات تعريف الارتباط في الإعدادات.</string>
+    <string name="error_parser_outdated">تعذر تحليل الرابط. جرّب تحديث yt-dlp (Nightly) في الإعدادات.</string>
+    <string name="error_no_internet">لا يوجد اتصال بالإنترنت.</string>
+</resources>

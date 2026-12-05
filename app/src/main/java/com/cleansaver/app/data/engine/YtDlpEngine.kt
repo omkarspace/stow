@@ -11,6 +11,7 @@ import com.cleansaver.app.data.local.MediaStoreWriter
 import com.cleansaver.app.data.local.SaveOptions
 import com.cleansaver.app.domain.model.AppError
 import com.cleansaver.app.domain.model.CustomThrowable
+import com.cleansaver.app.domain.model.DownloadPreset
 import com.cleansaver.app.domain.model.MediaType
 import com.cleansaver.app.domain.repository.DownloadPrefsSnapshot
 import com.cleansaver.app.domain.repository.UserPrefsRepository
@@ -24,6 +25,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
@@ -31,16 +33,25 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Serializable
 data class StowFormatOption(
     val id: String,
-    val label: String,          // e.g. "1080p · MP4"
+    val label: String,          // e.g. "1080p · MP4" or "4K (2160p) · MKV"
     val sizeLabel: String,      // e.g. "28.4 MB" or "Auto"
     val formatSelector: String, // yt-dlp -f selector
     val isAudio: Boolean,
     val audioExt: String = "m4a",
-    val trimSection: String? = null // e.g. "*0:10-1:30"
+    val trimSection: String? = null, // e.g. "*0:10-1:30"
+    val container: String = "mp4",   // "mp4" (H.264 compat) | "mkv" (VP9/AV1 4K HDR native)
+    val isSubtitleOnly: Boolean = false,
+    val isThumbnailOnly: Boolean = false,
+    val liveFromStart: Boolean = false,
+    val sponsorBlockOverride: Boolean? = null,
+    val extraArgsOverride: String = ""
 )
 
 @Serializable
@@ -56,9 +67,11 @@ data class StowMediaInfo(
     val videoFormats: List<StowFormatOption>,
     val audioFormats: List<StowFormatOption>,
     val alreadyInLibrary: Boolean = false,
-    val infoJsonPath: String? = null
+    val infoJsonPath: String? = null,
+    val isLive: Boolean = false,
+    val mkvVideoFormats: List<StowFormatOption> = emptyList()
 ) {
-    fun formattedDuration(): String = FormatUtils.formatDurationSec(durationSec)
+    fun formattedDuration(): String = if (isLive) "LIVE" else FormatUtils.formatDurationSec(durationSec)
 }
 
 @Serializable
@@ -107,6 +120,21 @@ class YtDlpEngine(
             true
         } catch (e: Exception) {
             ExtractionLogger.log("YT-DLP", "Failed saving cookies: ${e.message}")
+            false
+        }
+    }
+
+    fun mergeAndSaveCookies(incomingNetscapeText: String): Boolean {
+        val trimmed = incomingNetscapeText.trim()
+        if (trimmed.isBlank()) return false
+        return try {
+            val existing = if (cookiesFile.exists()) cookiesFile.readText() else ""
+            val merged = com.cleansaver.app.util.NetscapeCookieFormatter.mergeNetscapeFiles(existing, trimmed)
+            cookiesFile.writeText(merged)
+            ExtractionLogger.log("YT-DLP", "Merged local cookies.txt (${merged.length} bytes)")
+            true
+        } catch (e: Exception) {
+            ExtractionLogger.log("YT-DLP", "Failed merging cookies: ${e.message}")
             false
         }
     }
@@ -277,6 +305,8 @@ class YtDlpEngine(
         embedSubtitles: Boolean,
         embedThumbnail: Boolean,
         incognito: Boolean = false,
+        resumeExisting: Boolean = false,
+        shouldPreserveTempDir: () -> Boolean = { false },
         onProgress: (percent: Int, speed: String, etaSec: Long, phase: String) -> Unit
     ): Result<DownloadedMediaEntity> = withContext(Dispatchers.IO) {
         if (!awaitYtDlpReady()) {
@@ -288,13 +318,16 @@ class YtDlpEngine(
         if (prefs.wifiOnly && !mediaStoreWriter.isOnWifi()) {
             return@withContext Result.failure(CustomThrowable(AppError.WifiOnlyBlocked))
         }
+        if (prefs.chargingOnly && !mediaStoreWriter.isCharging()) {
+            return@withContext Result.failure(CustomThrowable(AppError.ChargingOnlyBlocked))
+        }
         if (context.cacheDir.usableSpace < 50L * 1024L * 1024L) {
             return@withContext Result.failure(CustomThrowable(AppError.InsufficientStorage))
         }
 
         val isIncognito = incognito || prefs.incognitoMode
         val tempDir = File(context.cacheDir, "stow_dl_$taskId").apply {
-            if (exists()) deleteRecursively()
+            if (!resumeExisting && exists()) deleteRecursively()
             mkdirs()
         }
 
@@ -305,6 +338,11 @@ class YtDlpEngine(
         ): YoutubeDLRequest {
             val infoFile = mediaInfo.infoJsonPath?.let { File(it) }
             val canUseInfoJson = useCachedInfoJson &&
+                !resumeExisting &&
+                !mediaInfo.isLive &&
+                !format.liveFromStart &&
+                !format.isSubtitleOnly &&
+                !format.isThumbnailOnly &&
                 infoFile != null &&
                 infoFile.exists() &&
                 infoFile.length() > 64L &&
@@ -323,14 +361,43 @@ class YtDlpEngine(
                 addOption("-o", "${tempDir.absolutePath}/media.%(ext)s")
                 addOption("--no-mtime")
                 addOption("--no-playlist")
+                addOption("--continue")
                 addOption("--concurrent-fragments", "4")
-                if (isYouTubeUrl(mediaInfo.sourceUrl) && !format.isAudio) {
-                    addOption("--embed-chapters")
-                }
                 applyCommonOptions(this, mediaInfo.sourceUrl, prefs, useFallbackYouTubeClient)
 
                 if (prefs.speedLimitKbps > 0) {
                     addOption("-r", "${prefs.speedLimitKbps}K")
+                }
+
+                // Subtitle-only transcript download
+                if (format.isSubtitleOnly) {
+                    addOption("--skip-download")
+                    addOption("--write-subs")
+                    if (prefs.includeAutoSubs) {
+                        addOption("--write-auto-subs")
+                    }
+                    addOption("--convert-subs", "srt")
+                    val langSpec = if (prefs.subtitleLang.equals("all", ignoreCase = true)) "all" else "${prefs.subtitleLang}.*"
+                    addOption("--sub-langs", langSpec)
+                    return@apply
+                }
+
+                // Thumbnail-only full-res cover download
+                if (format.isThumbnailOnly) {
+                    addOption("--skip-download")
+                    addOption("--write-thumbnail")
+                    addOption("--convert-thumbnails", "jpg")
+                    return@apply
+                }
+
+                if (isYouTubeUrl(mediaInfo.sourceUrl) && !format.isAudio) {
+                    addOption("--embed-chapters")
+                }
+
+                if (format.liveFromStart || mediaInfo.isLive) {
+                    if (format.liveFromStart) {
+                        addOption("--live-from-start")
+                    }
                 }
 
                 if (!format.trimSection.isNullOrBlank()) {
@@ -338,7 +405,10 @@ class YtDlpEngine(
                     addOption("--force-keyframes-at-cuts")
                 }
 
-                parseExtraArgs(prefs.customYtDlpArgs).forEach { (flag, value) ->
+                val combinedExtraArgs = listOf(prefs.customYtDlpArgs, format.extraArgsOverride)
+                    .filter { it.isNotBlank() }
+                    .joinToString(" ")
+                parseExtraArgs(combinedExtraArgs).forEach { (flag, value) ->
                     if (value != null) addOption(flag, value) else addOption(flag)
                 }
 
@@ -346,6 +416,7 @@ class YtDlpEngine(
                 if (prefs.useAria2c &&
                     CleanSaverApplication.isAria2cReady.get() &&
                     !isYouTubeUrl(mediaInfo.sourceUrl) &&
+                    !mediaInfo.isLive &&
                     !mediaInfo.sourceUrl.contains(".m3u8", ignoreCase = true)
                 ) {
                     addOption("--downloader", "libaria2c.so")
@@ -360,7 +431,8 @@ class YtDlpEngine(
                     addOption("--audio-quality", qualityArg)
                 } else {
                     addOption("-f", format.formatSelector)
-                    addOption("--merge-output-format", "mp4")
+                    val targetContainer = format.container.lowercase().takeIf { it == "mkv" || it == "webm" || it == "mp4" } ?: "mp4"
+                    addOption("--merge-output-format", targetContainer)
                 }
 
                 if (allowThumbnailEmbed) {
@@ -368,8 +440,10 @@ class YtDlpEngine(
                     addOption("--add-metadata")
                 }
 
-                if (prefs.sponsorBlock && isYouTubeUrl(mediaInfo.sourceUrl)) {
-                    addOption("--sponsorblock-remove", "sponsor")
+                val useSponsorBlock = format.sponsorBlockOverride ?: prefs.sponsorBlock
+                if (useSponsorBlock && isYouTubeUrl(mediaInfo.sourceUrl)) {
+                    val categories = prefs.sponsorBlockCategories.ifBlank { "sponsor" }
+                    addOption("--sponsorblock-remove", categories)
                 }
 
                 if (embedSubtitles && !format.isAudio) {
@@ -457,26 +531,46 @@ class YtDlpEngine(
             }
 
             onProgress(100, "", 0L, "Saving to Gallery...")
-            val outputFile = pickFinalMediaFile(tempDir, format.isAudio)
-                ?: throw IllegalStateException("Download completed but no media file was produced")
+            val outputFile = when {
+                format.isSubtitleOnly -> pickSubtitleFile(tempDir)
+                format.isThumbnailOnly -> pickImageFile(tempDir)
+                else -> pickFinalMediaFile(tempDir, format.isAudio)
+            } ?: throw IllegalStateException("Download completed but no media file was produced")
 
-            val ext = outputFile.extension.lowercase().ifBlank { if (format.isAudio) format.audioExt else "mp4" }
-            val mediaType = classifyOutputMediaType(ext, format.isAudio)
-
-            val safeTitle = sanitizeFileName(mediaInfo.title, maxLen = 60).ifBlank { mediaInfo.id }
-            val displayFileName = if (prefs.namingPattern == "CREATOR_DATE" && mediaInfo.creator.isNotBlank()) {
-                val creatorClean = sanitizeFileName(mediaInfo.creator, maxLen = 28)
-                "${creatorClean}_${safeTitle}.$ext"
-            } else {
-                "Stow_${safeTitle}.$ext"
+            val ext = outputFile.extension.lowercase().ifBlank {
+                when {
+                    format.isSubtitleOnly -> "srt"
+                    format.isThumbnailOnly -> "jpg"
+                    format.isAudio -> format.audioExt
+                    else -> format.container.ifBlank { "mp4" }
+                }
             }
+            val mediaType = when {
+                format.isThumbnailOnly -> MediaType.IMAGE
+                else -> classifyOutputMediaType(ext, format.isAudio)
+            }
+
+            val displayFileName = buildOutputFileName(
+                template = prefs.filenameTemplate,
+                namingPattern = prefs.namingPattern,
+                title = mediaInfo.title,
+                creator = mediaInfo.creator,
+                platform = mediaInfo.platform,
+                id = mediaInfo.id,
+                ext = ext
+            )
+            val resolvedAlbum = resolveAlbumPath(
+                baseAlbum = prefs.albumName,
+                platform = mediaInfo.platform,
+                sortByPlatformSubfolder = prefs.sortByPlatformSubfolder
+            )
 
             val published = mediaStoreWriter.publishLocalFile(
                 sourceFile = outputFile,
                 fileName = displayFileName,
                 mediaType = mediaType,
                 options = SaveOptions(
-                    albumName = prefs.albumName,
+                    albumName = resolvedAlbum,
                     customOutputTreeUri = prefs.customOutputTreeUri
                 )
             ).getOrThrow()
@@ -516,7 +610,9 @@ class YtDlpEngine(
             ExtractionLogger.log("YT-DLP", "Download failed: ${e.message}")
             Result.failure(mapYtDlpError(e.message.orEmpty()))
         } finally {
-            try { tempDir.deleteRecursively() } catch (_: Exception) {}
+            if (!shouldPreserveTempDir()) {
+                try { tempDir.deleteRecursively() } catch (_: Exception) {}
+            }
         }
     }
 
@@ -658,6 +754,7 @@ class YtDlpEngine(
             }
 
             val videoOptions = mutableListOf<StowFormatOption>()
+            val mkvOptions = mutableListOf<StowFormatOption>()
             if (selectedHeights.isEmpty() && !isPureAudioTrack) {
                 videoOptions.add(
                     StowFormatOption(
@@ -665,7 +762,18 @@ class YtDlpEngine(
                         label = "Best Quality · MP4",
                         sizeLabel = "Auto",
                         formatSelector = "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best",
-                        isAudio = false
+                        isAudio = false,
+                        container = "mp4"
+                    )
+                )
+                mkvOptions.add(
+                    StowFormatOption(
+                        id = "best_mkv",
+                        label = "Best Native · MKV",
+                        sizeLabel = "Auto",
+                        formatSelector = "bestvideo+bestaudio/best",
+                        isAudio = false,
+                        container = "mkv"
                     )
                 )
             } else {
@@ -675,18 +783,30 @@ class YtDlpEngine(
                         val approx = fmt["filesize_approx"]?.jsonPrimitive?.longOrNull ?: 0L
                         if (exact > 0L) exact else approx
                     } ?: 0L
-                    val badge = when {
-                        height >= 2160 -> "4K (${height}p) · MP4"
-                        height >= 1440 -> "2K (${height}p) · MP4"
-                        else -> "${height}p · MP4"
+                    val baseBadge = when {
+                        height >= 2160 -> "4K (${height}p)"
+                        height >= 1440 -> "2K (${height}p)"
+                        else -> "${height}p"
                     }
+                    val sizeText = if (sizeBytes > 0) formatFileSize(sizeBytes) else "Auto"
                     videoOptions.add(
                         StowFormatOption(
                             id = "v_$height",
-                            label = badge,
-                            sizeLabel = if (sizeBytes > 0) formatFileSize(sizeBytes) else "Auto",
+                            label = "$baseBadge · MP4",
+                            sizeLabel = sizeText,
                             formatSelector = "bestvideo[height<=$height][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=$height]+bestaudio/best[height<=$height]/best",
-                            isAudio = false
+                            isAudio = false,
+                            container = "mp4"
+                        )
+                    )
+                    mkvOptions.add(
+                        StowFormatOption(
+                            id = "v_mkv_$height",
+                            label = "$baseBadge · MKV (VP9/AV1)",
+                            sizeLabel = sizeText,
+                            formatSelector = "bestvideo[height<=$height]+bestaudio/best[height<=$height]/best",
+                            isAudio = false,
+                            container = "mkv"
                         )
                     )
                 }
@@ -743,6 +863,8 @@ class YtDlpEngine(
             val webpageUrl = jsonObj["webpage_url"]?.jsonPrimitive?.content?.trim()?.takeIf { it.startsWith("http") }
                 ?: sourceUrl
             val description = jsonObj["description"]?.jsonPrimitive?.content
+            val isLive = jsonObj["is_live"]?.jsonPrimitive?.booleanOrNull == true ||
+                jsonObj["live_status"]?.jsonPrimitive?.content.equals("is_live", ignoreCase = true)
 
             return StowMediaInfo(
                 id = resolvedId,
@@ -756,8 +878,120 @@ class YtDlpEngine(
                 videoFormats = videoOptions,
                 audioFormats = audioOptions,
                 alreadyInLibrary = alreadyInLibrary,
-                infoJsonPath = infoJsonPath
+                infoJsonPath = infoJsonPath,
+                isLive = isLive,
+                mkvVideoFormats = mkvOptions
             )
+        }
+
+        internal fun subtitleOnlyFormat(lang: String = "en"): StowFormatOption = StowFormatOption(
+            id = "sub_only_$lang",
+            label = "Subtitles Only · SRT ($lang)",
+            sizeLabel = "Text",
+            formatSelector = "best",
+            isAudio = false,
+            isSubtitleOnly = true
+        )
+
+        internal fun thumbnailOnlyFormat(): StowFormatOption = StowFormatOption(
+            id = "thumb_only",
+            label = "Thumbnail Only · JPG",
+            sizeLabel = "Cover",
+            formatSelector = "best",
+            isAudio = false,
+            isThumbnailOnly = true
+        )
+
+        fun buildOutputFileName(
+            template: String,
+            namingPattern: String,
+            title: String,
+            creator: String,
+            platform: String,
+            id: String,
+            ext: String,
+            dateStr: String = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
+        ): String {
+            val safeTitle = FormatUtils.sanitizeFileName(title, maxLen = 60).ifBlank { id }
+            val safeCreator = FormatUtils.sanitizeFileName(creator, maxLen = 28)
+            val safePlatform = FormatUtils.sanitizeFileName(platform, maxLen = 20).ifBlank { "Web" }
+            val safeId = FormatUtils.sanitizeFileName(id, maxLen = 24).ifBlank { "media" }
+
+            val activeTemplate = when {
+                template.isNotBlank() && template != "{title}" -> template
+                namingPattern == "CREATOR_DATE" && safeCreator.isNotBlank() -> "{creator}_{title}"
+                else -> "Stow_{title}"
+            }
+
+            val expanded = activeTemplate
+                .replace("{title}", safeTitle, ignoreCase = true)
+                .replace("{creator}", safeCreator.ifBlank { safePlatform }, ignoreCase = true)
+                .replace("{platform}", safePlatform, ignoreCase = true)
+                .replace("{date}", dateStr, ignoreCase = true)
+                .replace("{id}", safeId, ignoreCase = true)
+
+            val cleaned = FormatUtils.sanitizeFileName(expanded, maxLen = 96).ifBlank { "Stow_$safeId" }
+            return "$cleaned.$ext"
+        }
+
+        fun resolveAlbumPath(
+            baseAlbum: String,
+            platform: String,
+            sortByPlatformSubfolder: Boolean
+        ): String {
+            val cleanBase = FormatUtils.sanitizeFileName(baseAlbum, maxLen = 40).ifBlank { "Stow" }
+            if (!sortByPlatformSubfolder) return cleanBase
+            val sub = when {
+                platform.contains("youtube", ignoreCase = true) -> "YouTube"
+                platform.contains("instagram", ignoreCase = true) -> "Instagram"
+                platform.contains("tiktok", ignoreCase = true) -> "TikTok"
+                platform.contains("twitter", ignoreCase = true) || platform.equals("x", ignoreCase = true) -> "X"
+                platform.contains("reddit", ignoreCase = true) -> "Reddit"
+                platform.contains("soundcloud", ignoreCase = true) -> "SoundCloud"
+                platform.contains("facebook", ignoreCase = true) -> "Facebook"
+                platform.contains("twitch", ignoreCase = true) -> "Twitch"
+                platform.contains("pinterest", ignoreCase = true) -> "Pinterest"
+                platform.contains("threads", ignoreCase = true) -> "Threads"
+                else -> FormatUtils.sanitizeFileName(platform, maxLen = 24).ifBlank { "Web" }
+            }
+            return "$cleanBase/$sub"
+        }
+
+        fun resolveFormatForPreset(info: StowMediaInfo, preset: DownloadPreset): StowFormatOption {
+            val base = when (preset.mode.uppercase(Locale.US)) {
+                "AUDIO_MP3" -> info.audioFormats.firstOrNull { it.audioExt == "mp3" } ?: info.audioFormats.first()
+                "AUDIO_M4A" -> info.audioFormats.firstOrNull { it.audioExt == "m4a" } ?: info.audioFormats.first()
+                "AUDIO_OPUS" -> info.audioFormats.firstOrNull { it.audioExt == "opus" } ?: info.audioFormats.first()
+                "AUDIO_FLAC" -> info.audioFormats.firstOrNull { it.audioExt == "flac" } ?: info.audioFormats.first()
+                "VIDEO_720" -> {
+                    val pool = if (preset.container.equals("MKV", true) && info.mkvVideoFormats.isNotEmpty()) info.mkvVideoFormats else info.videoFormats
+                    pool.firstOrNull { it.id.endsWith("_720") } ?: pool.lastOrNull() ?: info.audioFormats.first()
+                }
+                "VIDEO_1080" -> {
+                    val pool = if (preset.container.equals("MKV", true) && info.mkvVideoFormats.isNotEmpty()) info.mkvVideoFormats else info.videoFormats
+                    pool.firstOrNull { it.id.endsWith("_1080") } ?: pool.firstOrNull() ?: info.audioFormats.first()
+                }
+                else -> {
+                    val pool = if (preset.container.equals("MKV", true) && info.mkvVideoFormats.isNotEmpty()) info.mkvVideoFormats else info.videoFormats
+                    pool.firstOrNull() ?: info.audioFormats.first()
+                }
+            }
+            return base.copy(
+                sponsorBlockOverride = if (preset.sponsorBlock) true else null,
+                extraArgsOverride = preset.extraArgs
+            )
+        }
+
+        internal fun pickSubtitleFile(tempDir: File): File? {
+            return tempDir.listFiles()
+                ?.filter { it.isFile && it.length() > 0L && it.extension.lowercase() in setOf("srt", "vtt", "ass") }
+                ?.maxByOrNull { it.length() }
+        }
+
+        internal fun pickImageFile(tempDir: File): File? {
+            return tempDir.listFiles()
+                ?.filter { it.isFile && it.length() > 0L && it.extension.lowercase() in IMAGE_EXTS }
+                ?.maxByOrNull { it.length() }
         }
 
         internal fun classifyOutputMediaType(ext: String, isAudioFormat: Boolean): MediaType {

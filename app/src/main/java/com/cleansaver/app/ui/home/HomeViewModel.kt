@@ -14,10 +14,12 @@ import com.cleansaver.app.data.engine.StowPlaylistInfo
 import com.cleansaver.app.data.engine.YtDlpEngine
 import com.cleansaver.app.di.AppContainer
 import com.cleansaver.app.domain.model.AppError
+import com.cleansaver.app.domain.model.DownloadPreset
 import com.cleansaver.app.domain.model.DownloadProgress
 import com.cleansaver.app.domain.model.MediaCandidate
 import com.cleansaver.app.domain.model.MediaType
 import com.cleansaver.app.domain.repository.MediaRepository
+import com.cleansaver.app.domain.repository.UserPrefsRepository
 import com.cleansaver.app.domain.usecase.DownloadMediaUseCase
 import com.cleansaver.app.domain.usecase.EnqueuePlaylistUseCase
 import com.cleansaver.app.domain.usecase.ExtractMediaUseCase
@@ -29,9 +31,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -43,7 +48,8 @@ class HomeViewModel(
     private val enqueuePlaylistUseCase: EnqueuePlaylistUseCase,
     private val mediaRepository: MediaRepository,
     private val ytDlpEngine: YtDlpEngine,
-    private val downloadQueueManager: DownloadQueueManager
+    private val downloadQueueManager: DownloadQueueManager,
+    private val userPrefsRepository: UserPrefsRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(HomeUiState())
@@ -53,6 +59,16 @@ class HomeViewModel(
     val effects: SharedFlow<UiEffect> = _effects.asSharedFlow()
 
     val queueTasks: StateFlow<List<QueueTask>> = downloadQueueManager.tasks
+
+    val presets: StateFlow<List<DownloadPreset>> = userPrefsRepository.downloadPresetsJson
+        .map { DownloadPreset.decodeList(it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DownloadPreset.DEFAULTS)
+
+    val defaultVideoContainer: StateFlow<String> = userPrefsRepository.videoContainerPreference
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "MP4")
+
+    val subtitleLang: StateFlow<String> = userPrefsRepository.subtitleLang
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "en")
 
     private var fetchJob: Job? = null
 
@@ -303,6 +319,63 @@ class HomeViewModel(
         }
     }
 
+    fun onQuickPreset(preset: DownloadPreset) {
+        val rawInput = _uiState.value.inputUrl.trim()
+        if (rawInput.isEmpty()) return
+        val url = FormatUtils.extractUrls(rawInput).firstOrNull()
+        if (url.isNullOrBlank()) {
+            _uiState.update { it.copy(error = AppError.InvalidUrl) }
+            return
+        }
+        fetchJob?.cancel()
+        ytDlpEngine.cancelFetch()
+        fetchJob = viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isExtracting = true,
+                    error = null,
+                    extractionStatus = "Running preset: ${preset.name}..."
+                )
+            }
+            val infoResult = ytDlpEngine.fetchMediaInfo(url)
+            if (infoResult.isSuccess) {
+                val info = infoResult.getOrThrow()
+                val chosen = YtDlpEngine.resolveFormatForPreset(info, preset)
+                downloadQueueManager.enqueue(
+                    mediaInfo = info,
+                    format = chosen,
+                    embedSubtitles = preset.embedSubtitles,
+                    embedThumbnail = chosen.isAudio
+                )
+                _uiState.update {
+                    it.copy(
+                        isExtracting = false,
+                        extractionStatus = null,
+                        inputUrl = ""
+                    )
+                }
+                emitSnackbar("Queued [${preset.name}] · ${info.title.take(28)}")
+            } else {
+                val err = AppErrorMapper.fromThrowable(infoResult.exceptionOrNull(), "Unable to fetch media")
+                _uiState.update { it.copy(isExtracting = false, extractionStatus = null, error = err) }
+            }
+        }
+    }
+
+    fun redownloadSourceUrl(sourceUrl: String) {
+        if (sourceUrl.isBlank()) return
+        onUrlChanged(sourceUrl)
+        onExtract()
+    }
+
+    fun pauseQueueTask(taskId: String) {
+        downloadQueueManager.pause(taskId)
+    }
+
+    fun resumeQueueTask(taskId: String) {
+        downloadQueueManager.resume(taskId)
+    }
+
     fun cancelQueueTask(taskId: String) {
         downloadQueueManager.cancel(taskId)
     }
@@ -426,6 +499,22 @@ class HomeViewModel(
         _uiState.update { it.copy(actionBannerMessage = null) }
     }
 
+    fun enqueueSelectedCandidatesToQueue() {
+        val candidates = _uiState.value.extractedCandidates
+        val selected = _uiState.value.selectedIndices
+        val targets = candidates.filterIndexed { index, _ -> selected.contains(index) }
+        if (targets.isEmpty()) return
+        val queued = downloadQueueManager.enqueueCandidates(targets)
+        _uiState.update {
+            it.copy(
+                extractedCandidates = emptyList(),
+                selectedIndices = emptySet(),
+                inputUrl = ""
+            )
+        }
+        emitSnackbar("Queued ${queued.size} slide${if (queued.size == 1) "" else "s"} in background")
+    }
+
     companion object {
         fun provideFactory(container: AppContainer): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
@@ -438,7 +527,8 @@ class HomeViewModel(
                         enqueuePlaylistUseCase = container.enqueuePlaylistUseCase,
                         mediaRepository = container.mediaRepository,
                         ytDlpEngine = container.ytDlpEngine,
-                        downloadQueueManager = container.downloadQueueManager
+                        downloadQueueManager = container.downloadQueueManager,
+                        userPrefsRepository = container.userPrefsRepository
                     ) as T
                 }
             }

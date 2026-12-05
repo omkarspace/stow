@@ -38,11 +38,12 @@ sealed interface ShareSheetUiState {
 
 data class LibraryUiState(
     val filterType: String = "ALL", // "ALL", "VIDEO", "IMAGE", "AUDIO", "FAVORITES"
-    val sortBy: String = "NEWEST", // "NEWEST", "OLDEST", "LARGEST", "CREATOR"
+    val sortBy: String = "NEWEST", // "NEWEST", "OLDEST", "LARGEST", "DURATION", "PLATFORM", "CREATOR"
     val searchQuery: String = "",
     val selectedTag: String? = null,
     val availableTags: List<String> = emptyList(),
     val selectedIds: Set<Long> = emptySet(),
+    val missingFileIds: Set<Long> = emptySet(),
     val items: List<DownloadedMediaEntity> = emptyList(),
     val totalCount: Int = 0,
     val videoCount: Int = 0,
@@ -81,6 +82,11 @@ data class SettingsUiState(
     val customOutputTreeUri: String = "",
     val speedLimitKbps: Int = 0,
     val customYtDlpArgs: String = "",
+    val videoContainerPreference: String = "MP4",
+    val sponsorBlockCategories: String = "sponsor",
+    val filenameTemplate: String = "{title}",
+    val sortByPlatformSubfolder: Boolean = false,
+    val chargingOnlyDownloads: Boolean = false,
     val isLoaded: Boolean = false,
     val isRefreshingConfig: Boolean = false,
     val configRefreshMessage: String? = null,

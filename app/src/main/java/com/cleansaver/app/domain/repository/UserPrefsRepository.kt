@@ -16,7 +16,12 @@ data class DownloadPrefsSnapshot(
     val customYtDlpArgs: String,
     val cookiesEnabled: Boolean,
     val qualityPreference: String,
-    val ytDlpChannel: String
+    val ytDlpChannel: String,
+    val videoContainer: String = "MP4", // "MP4" (H.264/compat) | "MKV" (VP9/AV1 4K HDR native)
+    val sponsorBlockCategories: String = "sponsor",
+    val filenameTemplate: String = "{title}",
+    val sortByPlatformSubfolder: Boolean = false,
+    val chargingOnly: Boolean = false
 )
 
 interface UserPrefsRepository {
@@ -43,6 +48,12 @@ interface UserPrefsRepository {
     val customOutputTreeUri: Flow<String>
     val speedLimitKbps: Flow<Int> // 0 = unlimited
     val customYtDlpArgs: Flow<String>
+    val videoContainerPreference: Flow<String> // "MP4" | "MKV"
+    val sponsorBlockCategories: Flow<String> // comma-separated: sponsor,intro,outro,selfpromo,interaction,music_offtopic
+    val filenameTemplate: Flow<String> // e.g. "{title}", "{creator}_{title}", "{date}_{title}", "{platform}_{creator}_{title}"
+    val sortByPlatformSubfolder: Flow<Boolean>
+    val chargingOnlyDownloads: Flow<Boolean>
+    val downloadPresetsJson: Flow<String>
 
     suspend fun setThemeMode(mode: String)
     suspend fun setAmoledDark(enabled: Boolean)
@@ -66,4 +77,10 @@ interface UserPrefsRepository {
     suspend fun setCustomOutputTreeUri(uri: String)
     suspend fun setSpeedLimitKbps(kbps: Int)
     suspend fun setCustomYtDlpArgs(args: String)
+    suspend fun setVideoContainerPreference(container: String)
+    suspend fun setSponsorBlockCategories(categories: String)
+    suspend fun setFilenameTemplate(template: String)
+    suspend fun setSortByPlatformSubfolder(enabled: Boolean)
+    suspend fun setChargingOnlyDownloads(enabled: Boolean)
+    suspend fun setDownloadPresetsJson(json: String)
 }

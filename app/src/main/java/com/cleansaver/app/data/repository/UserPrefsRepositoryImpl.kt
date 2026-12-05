@@ -39,6 +39,12 @@ class UserPrefsRepositoryImpl(
         val KEY_CUSTOM_OUTPUT_URI = stringPreferencesKey("custom_output_tree_uri")
         val KEY_SPEED_LIMIT_KBPS = intPreferencesKey("speed_limit_kbps")
         val KEY_CUSTOM_YTDLP_ARGS = stringPreferencesKey("custom_ytdlp_args")
+        val KEY_VIDEO_CONTAINER = stringPreferencesKey("video_container_pref")
+        val KEY_SPONSORBLOCK_CATEGORIES = stringPreferencesKey("sponsorblock_categories")
+        val KEY_FILENAME_TEMPLATE = stringPreferencesKey("filename_template")
+        val KEY_SORT_BY_PLATFORM = booleanPreferencesKey("sort_by_platform_subfolder")
+        val KEY_CHARGING_ONLY = booleanPreferencesKey("charging_only_downloads")
+        val KEY_DOWNLOAD_PRESETS = stringPreferencesKey("download_presets_json")
 
         private val ILLEGAL_FS_CHARS = Regex("""[\\/:*?"<>|\r\n]""")
     }
@@ -65,6 +71,16 @@ class UserPrefsRepositoryImpl(
     override val customOutputTreeUri: Flow<String> = dataStore.data.map { it[KEY_CUSTOM_OUTPUT_URI] ?: "" }
     override val speedLimitKbps: Flow<Int> = dataStore.data.map { (it[KEY_SPEED_LIMIT_KBPS] ?: 0).coerceAtLeast(0) }
     override val customYtDlpArgs: Flow<String> = dataStore.data.map { it[KEY_CUSTOM_YTDLP_ARGS] ?: "" }
+    override val videoContainerPreference: Flow<String> = dataStore.data.map { it[KEY_VIDEO_CONTAINER] ?: "MP4" }
+    override val sponsorBlockCategories: Flow<String> = dataStore.data.map {
+        (it[KEY_SPONSORBLOCK_CATEGORIES] ?: "sponsor").ifBlank { "sponsor" }
+    }
+    override val filenameTemplate: Flow<String> = dataStore.data.map {
+        (it[KEY_FILENAME_TEMPLATE] ?: "{title}").ifBlank { "{title}" }
+    }
+    override val sortByPlatformSubfolder: Flow<Boolean> = dataStore.data.map { it[KEY_SORT_BY_PLATFORM] ?: false }
+    override val chargingOnlyDownloads: Flow<Boolean> = dataStore.data.map { it[KEY_CHARGING_ONLY] ?: false }
+    override val downloadPresetsJson: Flow<String> = dataStore.data.map { it[KEY_DOWNLOAD_PRESETS] ?: "" }
 
     override suspend fun getDownloadPrefsSnapshot(): DownloadPrefsSnapshot {
         val prefs = dataStore.data.first()
@@ -82,7 +98,12 @@ class UserPrefsRepositoryImpl(
             customYtDlpArgs = prefs[KEY_CUSTOM_YTDLP_ARGS] ?: "",
             cookiesEnabled = prefs[KEY_COOKIES_ENABLED] ?: false,
             qualityPreference = prefs[KEY_QUALITY_PREF] ?: "BEST",
-            ytDlpChannel = prefs[KEY_YTDLP_CHANNEL] ?: "STABLE"
+            ytDlpChannel = prefs[KEY_YTDLP_CHANNEL] ?: "STABLE",
+            videoContainer = prefs[KEY_VIDEO_CONTAINER] ?: "MP4",
+            sponsorBlockCategories = (prefs[KEY_SPONSORBLOCK_CATEGORIES] ?: "sponsor").ifBlank { "sponsor" },
+            filenameTemplate = (prefs[KEY_FILENAME_TEMPLATE] ?: "{title}").ifBlank { "{title}" },
+            sortByPlatformSubfolder = prefs[KEY_SORT_BY_PLATFORM] ?: false,
+            chargingOnly = prefs[KEY_CHARGING_ONLY] ?: false
         )
     }
 
@@ -173,5 +194,37 @@ class UserPrefsRepositoryImpl(
 
     override suspend fun setCustomYtDlpArgs(args: String) {
         dataStore.edit { it[KEY_CUSTOM_YTDLP_ARGS] = args.trim().take(500) }
+    }
+
+    override suspend fun setVideoContainerPreference(container: String) {
+        val normalized = if (container.equals("MKV", ignoreCase = true)) "MKV" else "MP4"
+        dataStore.edit { it[KEY_VIDEO_CONTAINER] = normalized }
+    }
+
+    override suspend fun setSponsorBlockCategories(categories: String) {
+        val cleaned = categories.split(",")
+            .map { it.trim().lowercase() }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .joinToString(",")
+            .ifBlank { "sponsor" }
+        dataStore.edit { it[KEY_SPONSORBLOCK_CATEGORIES] = cleaned }
+    }
+
+    override suspend fun setFilenameTemplate(template: String) {
+        val cleaned = template.trim().take(80).ifBlank { "{title}" }
+        dataStore.edit { it[KEY_FILENAME_TEMPLATE] = cleaned }
+    }
+
+    override suspend fun setSortByPlatformSubfolder(enabled: Boolean) {
+        dataStore.edit { it[KEY_SORT_BY_PLATFORM] = enabled }
+    }
+
+    override suspend fun setChargingOnlyDownloads(enabled: Boolean) {
+        dataStore.edit { it[KEY_CHARGING_ONLY] = enabled }
+    }
+
+    override suspend fun setDownloadPresetsJson(json: String) {
+        dataStore.edit { it[KEY_DOWNLOAD_PRESETS] = json.take(16_000) }
     }
 }

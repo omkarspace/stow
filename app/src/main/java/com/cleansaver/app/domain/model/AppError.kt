@@ -9,6 +9,7 @@ sealed interface AppError {
     data object ParserOutdated : AppError
     data object NoInternet : AppError
     data object WifiOnlyBlocked : AppError
+    data object ChargingOnlyBlocked : AppError
     data object YouTubeBotCheck : AppError
     data object CookiesRequired : AppError
     data object InsufficientStorage : AppError

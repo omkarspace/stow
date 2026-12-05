@@ -260,7 +260,11 @@ class MainActivity : FragmentActivity() {
                                     } else {
                                         LibraryScreen(
                                             viewModel = libraryViewModel,
-                                            snackbarHostState = snackbarHostState
+                                            snackbarHostState = snackbarHostState,
+                                            onRedownloadUrl = { sourceUrl ->
+                                                selectedTab = 0
+                                                homeViewModel.redownloadSourceUrl(sourceUrl)
+                                            }
                                         )
                                     }
                                 }

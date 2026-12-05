@@ -74,6 +74,8 @@ object AppErrorMapper {
             "No internet connection. Check your network and try again."
         is AppError.WifiOnlyBlocked ->
             "Wi-Fi Only mode is enabled. Connect to Wi-Fi or turn it off in Settings."
+        is AppError.ChargingOnlyBlocked ->
+            "Charging-Only mode is enabled. Plug in your charger or turn it off in Settings."
         is AppError.YouTubeBotCheck ->
             "YouTube requested verification. Fix: switch yt-dlp to Nightly in Settings & update, or import burner-account cookies.txt."
         is AppError.CookiesRequired ->
@@ -94,6 +96,7 @@ object AppErrorMapper {
         is AppError.InsufficientStorage -> "Low storage — free up at least 50 MB and retry"
         is AppError.NoInternet -> "No internet connection"
         is AppError.WifiOnlyBlocked -> "Waiting for Wi-Fi (Wi-Fi Only mode is ON)"
+        is AppError.ChargingOnlyBlocked -> "Waiting for charger (Charging-Only mode is ON)"
         is AppError.NetworkRateLimited -> "Rate-limited — wait a moment or add cookies"
         is AppError.PostNotFound -> "Media unavailable or removed"
         null -> rawFallback?.takeIf { it.isNotBlank() } ?: "Download failed"

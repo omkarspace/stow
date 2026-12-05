@@ -22,6 +22,8 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Videocam
@@ -95,6 +97,8 @@ fun QueueEmptyState() {
 @Composable
 fun QueueTaskCard(
     task: QueueTask,
+    onPause: () -> Unit,
+    onResume: () -> Unit,
     onCancel: () -> Unit,
     onRetry: () -> Unit,
     onRemove: () -> Unit,
@@ -158,6 +162,9 @@ fun QueueTaskCard(
 
             when (task.status) {
                 QueueTaskStatus.DOWNLOADING, QueueTaskStatus.QUEUED -> {
+                    IconButton(onClick = onPause, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Default.Pause, contentDescription = "Pause", tint = StowLavender, modifier = Modifier.size(18.dp))
+                    }
                     IconButton(onClick = onCancel, modifier = Modifier.size(32.dp)) {
                         Icon(Icons.Default.Close, contentDescription = "Cancel", tint = StowInkMutedOnDark, modifier = Modifier.size(18.dp))
                     }
@@ -170,7 +177,11 @@ fun QueueTaskCard(
                         Icon(Icons.Default.Share, contentDescription = "Share", tint = StowLavender, modifier = Modifier.size(17.dp))
                     }
                 }
-                QueueTaskStatus.FAILED, QueueTaskStatus.CANCELLED, QueueTaskStatus.WAITING_WIFI -> {
+                QueueTaskStatus.PAUSED,
+                QueueTaskStatus.FAILED,
+                QueueTaskStatus.CANCELLED,
+                QueueTaskStatus.WAITING_WIFI,
+                QueueTaskStatus.WAITING_CHARGING -> {
                     IconButton(onClick = onRemove, modifier = Modifier.size(32.dp)) {
                         Icon(Icons.Default.Close, contentDescription = "Remove", tint = StowInkMutedOnDark, modifier = Modifier.size(18.dp))
                     }
@@ -229,9 +240,49 @@ fun QueueTaskCard(
                 }
             }
 
-            QueueTaskStatus.FAILED, QueueTaskStatus.CANCELLED, QueueTaskStatus.WAITING_WIFI -> {
-                val isWaitingWifi = task.status == QueueTaskStatus.WAITING_WIFI
-                val statusColor = if (isWaitingWifi) StowLavender else ErrorRedDark
+            QueueTaskStatus.PAUSED -> {
+                if (task.percent > 0) {
+                    StowSegmentedProgressBar(percent = task.percent)
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = task.errorMessage ?: "Paused at ${task.percent}%",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = StowLavender,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Button(
+                        onClick = onResume,
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = StowLavender,
+                            contentColor = StowPineDark
+                        ),
+                        elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("RESUME", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
+
+            QueueTaskStatus.FAILED,
+            QueueTaskStatus.CANCELLED,
+            QueueTaskStatus.WAITING_WIFI,
+            QueueTaskStatus.WAITING_CHARGING -> {
+                val isWaiting = task.status == QueueTaskStatus.WAITING_WIFI ||
+                    task.status == QueueTaskStatus.WAITING_CHARGING
+                val statusColor = if (isWaiting) StowLavender else ErrorRedDark
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -252,6 +303,7 @@ fun QueueTaskCard(
                             text = when (task.status) {
                                 QueueTaskStatus.CANCELLED -> "Cancelled"
                                 QueueTaskStatus.WAITING_WIFI -> task.errorMessage ?: "Waiting for Wi-Fi"
+                                QueueTaskStatus.WAITING_CHARGING -> task.errorMessage ?: "Waiting for charger"
                                 else -> task.errorMessage ?: "Download failed"
                             },
                             style = MaterialTheme.typography.bodySmall,

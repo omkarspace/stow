@@ -13,5 +13,6 @@ interface LibraryRepository {
     suspend fun setTag(id: Long, tag: String)
     suspend fun clearHistory(): Result<Unit>
     suspend fun pruneDeletedEntries()
+    suspend fun findMissingFileIds(): Set<Long>
     suspend fun importBackupEntries(entries: List<LibraryBackupEntry>): Result<Int>
 }

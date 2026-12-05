@@ -338,6 +338,9 @@ fun MediaPreviewDialog(
                                     )
                                     Text(
                                         text = when (playbackSpeed) {
+                                            0.5f -> "0.5x"
+                                            0.75f -> "0.75x"
+                                            1.25f -> "1.25x"
                                             1.5f -> "1.5x"
                                             2f -> "2x"
                                             else -> "1x"
@@ -348,9 +351,12 @@ fun MediaPreviewDialog(
                                             .clip(RoundedCornerShape(6.dp))
                                             .clickable {
                                                 playbackSpeed = when (playbackSpeed) {
-                                                    1f -> 1.5f
+                                                    0.5f -> 0.75f
+                                                    0.75f -> 1f
+                                                    1f -> 1.25f
+                                                    1.25f -> 1.5f
                                                     1.5f -> 2f
-                                                    else -> 1f
+                                                    else -> 0.5f
                                                 }
                                                 exoPlayer.setPlaybackSpeed(playbackSpeed)
                                             }

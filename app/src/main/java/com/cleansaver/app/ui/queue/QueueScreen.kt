@@ -48,7 +48,9 @@ fun QueueScreen(
     val activeTasks = tasks.filter {
         it.status == QueueTaskStatus.DOWNLOADING ||
             it.status == QueueTaskStatus.QUEUED ||
-            it.status == QueueTaskStatus.WAITING_WIFI
+            it.status == QueueTaskStatus.PAUSED ||
+            it.status == QueueTaskStatus.WAITING_WIFI ||
+            it.status == QueueTaskStatus.WAITING_CHARGING
     }
     val failedTasks = tasks.filter {
         it.status == QueueTaskStatus.FAILED || it.status == QueueTaskStatus.CANCELLED
@@ -58,7 +60,11 @@ fun QueueScreen(
     val activeCount = tasks.count {
         it.status == QueueTaskStatus.DOWNLOADING || it.status == QueueTaskStatus.QUEUED
     }
-    val hasRetryable = failedTasks.isNotEmpty() || tasks.any { it.status == QueueTaskStatus.WAITING_WIFI }
+    val hasRetryable = failedTasks.isNotEmpty() || tasks.any {
+        it.status == QueueTaskStatus.PAUSED ||
+            it.status == QueueTaskStatus.WAITING_WIFI ||
+            it.status == QueueTaskStatus.WAITING_CHARGING
+    }
     val hasFinished = failedTasks.isNotEmpty() || completedTasks.isNotEmpty()
 
     LazyColumn(
@@ -122,10 +128,17 @@ fun QueueScreen(
                     val canSwipeDismiss = task.status == QueueTaskStatus.COMPLETED ||
                         task.status == QueueTaskStatus.FAILED ||
                         task.status == QueueTaskStatus.CANCELLED
-                    val mime = if (task.format.isAudio) "audio/*" else "video/*"
+                    val mime = when {
+                        task.format.isSubtitleOnly -> "text/plain"
+                        task.format.isThumbnailOnly -> "image/*"
+                        task.format.isAudio -> "audio/*"
+                        else -> "video/*"
+                    }
                     val cardContent: @Composable () -> Unit = {
                         QueueTaskCard(
                             task = task,
+                            onPause = { homeViewModel.pauseQueueTask(task.id) },
+                            onResume = { homeViewModel.resumeQueueTask(task.id) },
                             onCancel = { homeViewModel.cancelQueueTask(task.id) },
                             onRetry = { homeViewModel.retryQueueTask(task.id) },
                             onRemove = { homeViewModel.removeQueueTask(task.id) },

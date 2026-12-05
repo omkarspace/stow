@@ -5,17 +5,21 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.cleansaver.app.data.engine.YtDlpEngine
 import com.cleansaver.app.di.AppContainer
+import com.cleansaver.app.domain.model.DownloadPreset
 import com.cleansaver.app.domain.repository.LibraryRepository
 import com.cleansaver.app.domain.repository.UserPrefsRepository
 import com.cleansaver.app.domain.usecase.RefreshConfigUseCase
 import com.cleansaver.app.ui.state.SettingsUiState
 import com.cleansaver.app.util.AppUpdateChecker
 import com.cleansaver.app.util.ExtractionLogger
+import com.cleansaver.app.util.LibraryBackupManager
 import com.cleansaver.app.util.ReleaseUpdateInfo
+import com.cleansaver.app.util.SettingsBackupPayload
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -162,15 +166,33 @@ class SettingsViewModel(
     private data class PowerPrefs(
         val customOutputTreeUri: String,
         val speedLimitKbps: Int,
-        val customYtDlpArgs: String
+        val customYtDlpArgs: String,
+        val videoContainer: String,
+        val sponsorBlockCategories: String
+    )
+
+    private data class ExtraDownloadPrefs(
+        val filenameTemplate: String,
+        val sortByPlatformSubfolder: Boolean,
+        val chargingOnly: Boolean
     )
 
     private val powerPrefsFlow = combine(
         userPrefsRepository.customOutputTreeUri,
         userPrefsRepository.speedLimitKbps,
-        userPrefsRepository.customYtDlpArgs
-    ) { treeUri, speedKbps, customArgs ->
-        PowerPrefs(treeUri, speedKbps, customArgs)
+        userPrefsRepository.customYtDlpArgs,
+        userPrefsRepository.videoContainerPreference,
+        userPrefsRepository.sponsorBlockCategories
+    ) { treeUri, speedKbps, customArgs, container, sbCats ->
+        PowerPrefs(treeUri, speedKbps, customArgs, container, sbCats)
+    }
+
+    private val extraDownloadPrefsFlow = combine(
+        userPrefsRepository.filenameTemplate,
+        userPrefsRepository.sortByPlatformSubfolder,
+        userPrefsRepository.chargingOnlyDownloads
+    ) { template, sortSub, charging ->
+        ExtraDownloadPrefs(template, sortSub, charging)
     }
 
     private val allPrefsFlow = combine(
@@ -185,9 +207,10 @@ class SettingsViewModel(
 
     val uiState: StateFlow<SettingsUiState> = combine(
         allPrefsFlow,
+        extraDownloadPrefsFlow,
         actionStateFlow,
         engineStatusFlow
-    ) { prefsTriple, act, eng ->
+    ) { prefsTriple, extra, act, eng ->
         val (core, auto) = prefsTriple.first
         val (dl, engPrefs) = prefsTriple.second
         val power = prefsTriple.third
@@ -206,6 +229,11 @@ class SettingsViewModel(
             customOutputTreeUri = power.customOutputTreeUri,
             speedLimitKbps = power.speedLimitKbps,
             customYtDlpArgs = power.customYtDlpArgs,
+            videoContainerPreference = power.videoContainer,
+            sponsorBlockCategories = power.sponsorBlockCategories,
+            filenameTemplate = extra.filenameTemplate,
+            sortByPlatformSubfolder = extra.sortByPlatformSubfolder,
+            chargingOnlyDownloads = extra.chargingOnly,
             qualityPreference = dl.quality,
             fileNamingPattern = dl.naming,
             customAlbumName = dl.album,
@@ -323,6 +351,38 @@ class SettingsViewModel(
         viewModelScope.launch { userPrefsRepository.setCustomYtDlpArgs(args) }
     }
 
+    fun setVideoContainerPreference(container: String) {
+        viewModelScope.launch { userPrefsRepository.setVideoContainerPreference(container) }
+    }
+
+    fun toggleSponsorBlockCategory(category: String) {
+        val current = uiState.value.sponsorBlockCategories
+            .split(",")
+            .map { it.trim().lowercase() }
+            .filter { it.isNotBlank() }
+            .toMutableSet()
+        if (current.contains(category)) {
+            if (current.size > 1) current.remove(category)
+        } else {
+            current.add(category)
+        }
+        viewModelScope.launch {
+            userPrefsRepository.setSponsorBlockCategories(current.joinToString(","))
+        }
+    }
+
+    fun setFilenameTemplate(template: String) {
+        viewModelScope.launch { userPrefsRepository.setFilenameTemplate(template) }
+    }
+
+    fun setSortByPlatformSubfolder(enabled: Boolean) {
+        viewModelScope.launch { userPrefsRepository.setSortByPlatformSubfolder(enabled) }
+    }
+
+    fun setChargingOnlyDownloads(enabled: Boolean) {
+        viewModelScope.launch { userPrefsRepository.setChargingOnlyDownloads(enabled) }
+    }
+
     fun saveCookiesFromText(rawText: String): Boolean {
         val ok = ytDlpEngine.saveCookies(rawText)
         _hasCookies.value = ytDlpEngine.hasCookies()
@@ -330,6 +390,101 @@ class SettingsViewModel(
             viewModelScope.launch { userPrefsRepository.setCookiesEnabled(true) }
         }
         return ok
+    }
+
+    fun mergeCookiesFromWebView(rawNetscapeText: String): Boolean {
+        val ok = ytDlpEngine.mergeAndSaveCookies(rawNetscapeText)
+        _hasCookies.value = ytDlpEngine.hasCookies()
+        if (ok) {
+            viewModelScope.launch { userPrefsRepository.setCookiesEnabled(true) }
+        }
+        return ok
+    }
+
+    fun buildSettingsBackupPayload(onReady: (SettingsBackupPayload) -> Unit) {
+        viewModelScope.launch {
+            val s = uiState.value
+            val presetsRaw = userPrefsRepository.downloadPresetsJson.first()
+            onReady(
+                SettingsBackupPayload(
+                    themeMode = s.themeMode,
+                    amoledDark = s.amoledDark,
+                    dynamicColor = s.dynamicColor,
+                    clipboardAutoDetect = s.clipboardAutoDetect,
+                    instantShareSave = s.instantShareSave,
+                    wifiOnlyDownloads = s.wifiOnlyDownloads,
+                    chargingOnlyDownloads = s.chargingOnlyDownloads,
+                    qualityPreference = s.qualityPreference,
+                    videoContainerPreference = s.videoContainerPreference,
+                    fileNamingPattern = s.fileNamingPattern,
+                    filenameTemplate = s.filenameTemplate,
+                    customAlbumName = s.customAlbumName,
+                    sortByPlatformSubfolder = s.sortByPlatformSubfolder,
+                    ytDlpChannel = s.ytDlpChannel,
+                    sponsorBlockEnabled = s.sponsorBlockEnabled,
+                    sponsorBlockCategories = s.sponsorBlockCategories,
+                    subtitleLang = s.subtitleLang,
+                    includeAutoSubtitles = s.includeAutoSubtitles,
+                    concurrentDownloads = s.concurrentDownloads,
+                    useAria2c = s.useAria2c,
+                    speedLimitKbps = s.speedLimitKbps,
+                    customYtDlpArgs = s.customYtDlpArgs,
+                    presets = DownloadPreset.decodeList(presetsRaw)
+                )
+            )
+        }
+    }
+
+    fun importFullBackupJson(rawJson: String, onResult: (String) -> Unit) {
+        viewModelScope.launch {
+            val parsed = LibraryBackupManager.parseFullBackupJson(rawJson)
+            if (parsed.isFailure) {
+                onResult("Invalid backup JSON: ${parsed.exceptionOrNull()?.message ?: "parse error"}")
+                return@launch
+            }
+            val bundle = parsed.getOrThrow()
+            var restoredSettings = false
+            bundle.settings?.let { cfg ->
+                userPrefsRepository.setThemeMode(cfg.themeMode)
+                userPrefsRepository.setAmoledDark(cfg.amoledDark)
+                userPrefsRepository.setDynamicColor(cfg.dynamicColor)
+                userPrefsRepository.setClipboardAutoDetect(cfg.clipboardAutoDetect)
+                userPrefsRepository.setInstantShareSave(cfg.instantShareSave)
+                userPrefsRepository.setWifiOnlyDownloads(cfg.wifiOnlyDownloads)
+                userPrefsRepository.setChargingOnlyDownloads(cfg.chargingOnlyDownloads)
+                userPrefsRepository.setQualityPreference(cfg.qualityPreference)
+                userPrefsRepository.setVideoContainerPreference(cfg.videoContainerPreference)
+                userPrefsRepository.setFileNamingPattern(cfg.fileNamingPattern)
+                userPrefsRepository.setFilenameTemplate(cfg.filenameTemplate)
+                userPrefsRepository.setCustomAlbumName(cfg.customAlbumName)
+                userPrefsRepository.setSortByPlatformSubfolder(cfg.sortByPlatformSubfolder)
+                userPrefsRepository.setYtDlpChannel(cfg.ytDlpChannel)
+                userPrefsRepository.setSponsorBlockEnabled(cfg.sponsorBlockEnabled)
+                userPrefsRepository.setSponsorBlockCategories(cfg.sponsorBlockCategories)
+                userPrefsRepository.setSubtitleLang(cfg.subtitleLang)
+                userPrefsRepository.setIncludeAutoSubtitles(cfg.includeAutoSubtitles)
+                userPrefsRepository.setConcurrentDownloads(cfg.concurrentDownloads)
+                userPrefsRepository.setUseAria2c(cfg.useAria2c)
+                userPrefsRepository.setSpeedLimitKbps(cfg.speedLimitKbps)
+                userPrefsRepository.setCustomYtDlpArgs(cfg.customYtDlpArgs)
+                if (cfg.presets.isNotEmpty()) {
+                    userPrefsRepository.setDownloadPresetsJson(DownloadPreset.encodeList(cfg.presets))
+                }
+                restoredSettings = true
+            }
+            val libCount = if (bundle.library.isNotEmpty()) {
+                libraryRepository.importBackupEntries(bundle.library).getOrDefault(0)
+            } else 0
+            val msg = buildString {
+                if (restoredSettings) append("Settings restored")
+                if (libCount > 0) {
+                    if (isNotEmpty()) append(" · ")
+                    append("$libCount library item(s) restored")
+                }
+                if (isEmpty()) append("Backup imported (0 items)")
+            }
+            onResult(msg)
+        }
     }
 
     fun clearCookies() {

@@ -14,6 +14,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -133,6 +134,9 @@ fun HomeScreen(
     val state by viewModel.uiState.collectAsState()
     val libraryState by libraryViewModel.uiState.collectAsState()
     val queueTasks by viewModel.queueTasks.collectAsState()
+    val presets by viewModel.presets.collectAsState()
+    val defaultVideoContainer by viewModel.defaultVideoContainer.collectAsState()
+    val subtitleLang by viewModel.subtitleLang.collectAsState()
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -334,49 +338,34 @@ fun HomeScreen(
                 isLoading = state.isValidating || state.isExtracting
             )
 
-            // 1-Tap Quick Action Presets when a URL is present
+            // 1-Tap Reusable Download Presets when a URL is present
             AnimatedVisibility(visible = state.inputUrl.isNotBlank() && !state.isExtracting) {
                 Row(
-                    modifier = Modifier.padding(top = 10.dp),
+                    modifier = Modifier
+                        .padding(top = 10.dp)
+                        .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Surface(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable {
-                                keyboard?.hide()
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                viewModel.onQuickExtract("AUDIO_MP3")
-                            },
-                        shape = RoundedCornerShape(10.dp),
-                        color = StowPineElevated,
-                        border = BorderStroke(1.dp, StowPineMuted)
-                    ) {
-                        Text(
-                            text = "⚡ QUICK MP3",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = StowInkOnDark,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
-                        )
-                    }
-                    Surface(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable {
-                                keyboard?.hide()
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                viewModel.onQuickExtract("VIDEO_720")
-                            },
-                        shape = RoundedCornerShape(10.dp),
-                        color = StowPineElevated,
-                        border = BorderStroke(1.dp, StowPineMuted)
-                    ) {
-                        Text(
-                            text = "⚡ 720P SAVER",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = StowInkOnDark,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
-                        )
+                    presets.forEach { preset ->
+                        Surface(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable {
+                                    keyboard?.hide()
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    viewModel.onQuickPreset(preset)
+                                },
+                            shape = RoundedCornerShape(10.dp),
+                            color = StowPineElevated,
+                            border = BorderStroke(1.dp, StowPineMuted)
+                        ) {
+                            Text(
+                                text = "⚡ ${preset.name.uppercase()}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = StowInkOnDark,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -481,17 +470,7 @@ fun HomeScreen(
                                     .aspectRatio(4f / 5f)
                                     .clip(RoundedCornerShape(16.dp))
                                     .clickable {
-                                        if (isAudio) {
-                                            try {
-                                                val intent = Intent(Intent.ACTION_VIEW).apply {
-                                                    setDataAndType(Uri.parse(item.mediaStoreUri), "audio/*")
-                                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                                }
-                                                context.startActivity(intent)
-                                            } catch (_: Exception) {}
-                                        } else {
-                                            previewRecentItem = item
-                                        }
+                                        previewRecentItem = item
                                     },
                                 shape = RoundedCornerShape(16.dp),
                                 color = StowPineElevated
@@ -800,12 +779,27 @@ fun HomeScreen(
                         style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.onBackground
                     )
-                    StowActionButton(
-                        text = if (state.isDownloading) "Saving" else "Save",
-                        onClick = { viewModel.onDownload(force = false) },
-                        enabled = state.selectedIndices.isNotEmpty(),
-                        isLoading = state.isDownloading
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        TextButton(
+                            onClick = { viewModel.enqueueSelectedCandidatesToQueue() },
+                            enabled = state.selectedIndices.isNotEmpty()
+                        ) {
+                            Text(
+                                text = "QUEUE ALL",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onBackground
+                            )
+                        }
+                        StowActionButton(
+                            text = if (state.isDownloading) "Saving" else "Save",
+                            onClick = { viewModel.onDownload(force = false) },
+                            enabled = state.selectedIndices.isNotEmpty(),
+                            isLoading = state.isDownloading
+                        )
+                    }
                 }
             }
         }
@@ -815,6 +809,8 @@ fun HomeScreen(
     state.pendingMediaInfo?.let { info ->
         FormatPickerBottomSheet(
             mediaInfo = info,
+            defaultVideoContainer = defaultVideoContainer,
+            subtitleLang = subtitleLang,
             onDownload = { format, subs, thumb, incognito ->
                 viewModel.enqueueDownload(info, format, subs, thumb, incognito)
             },
@@ -845,6 +841,7 @@ fun HomeScreen(
         MediaPreviewDialog(
             mediaUriOrUrl = item.mediaStoreUri,
             isVideo = item.mediaType == "VIDEO",
+            isAudio = item.mediaType == "AUDIO",
             title = item.title.ifBlank { item.fileName },
             onDismiss = { previewRecentItem = null }
         )

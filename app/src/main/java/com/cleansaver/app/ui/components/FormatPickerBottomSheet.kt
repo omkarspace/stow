@@ -60,6 +60,7 @@ import com.cleansaver.app.core.util.FormatUtils
 import com.cleansaver.app.data.engine.StowFormatOption
 import com.cleansaver.app.data.engine.StowMediaInfo
 import com.cleansaver.app.data.engine.YtDlpEngine
+import com.cleansaver.app.ui.theme.ErrorRedDark
 import com.cleansaver.app.ui.theme.StowInkMutedOnDark
 import com.cleansaver.app.ui.theme.StowInkOnDark
 import com.cleansaver.app.ui.theme.StowLavender
@@ -78,6 +79,8 @@ private object FormatPickerMemory {
 @Composable
 fun FormatPickerBottomSheet(
     mediaInfo: StowMediaInfo,
+    defaultVideoContainer: String = "MP4",
+    subtitleLang: String = "en",
     onDownload: (format: StowFormatOption, embedSubtitles: Boolean, embedThumbnail: Boolean, incognito: Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -86,11 +89,20 @@ fun FormatPickerBottomSheet(
     var activeTab by remember(mediaInfo.id) {
         mutableIntStateOf(if (mediaInfo.videoFormats.isEmpty()) 1 else FormatPickerMemory.lastTab)
     } // 0 = VIDEO, 1 = AUDIO
-    val options = if (activeTab == 0) mediaInfo.videoFormats else mediaInfo.audioFormats
-    var selectedFormat by remember(activeTab, mediaInfo.id) {
+    var useMkvNative by remember(mediaInfo.id, defaultVideoContainer) {
+        mutableStateOf(defaultVideoContainer.equals("MKV", ignoreCase = true) && mediaInfo.mkvVideoFormats.isNotEmpty())
+    }
+    var liveFromStart by remember(mediaInfo.id) { mutableStateOf(mediaInfo.isLive) }
+    val videoPool = if (useMkvNative && mediaInfo.mkvVideoFormats.isNotEmpty()) {
+        mediaInfo.mkvVideoFormats
+    } else {
+        mediaInfo.videoFormats
+    }
+    val options = if (activeTab == 0) videoPool else mediaInfo.audioFormats
+    var selectedFormat by remember(activeTab, useMkvNative, mediaInfo.id) {
         mutableStateOf(
             if (activeTab == 0) {
-                options.firstOrNull { it.id == "v_1080" } ?: options.firstOrNull()
+                options.firstOrNull { it.id.endsWith("_1080") } ?: options.firstOrNull()
             } else {
                 options.firstOrNull()
             }
@@ -168,6 +180,19 @@ fun FormatPickerBottomSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         StowLavenderBadge(text = mediaInfo.platform.ifBlank { "MEDIA" })
+                        if (mediaInfo.isLive) {
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = ErrorRedDark
+                            ) {
+                                Text(
+                                    text = "LIVE",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = StowInkOnDark,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
                         if (mediaInfo.alreadyInLibrary) {
                             Surface(
                                 shape = RoundedCornerShape(6.dp),
@@ -340,11 +365,31 @@ fun FormatPickerBottomSheet(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Option Chips (Subtitles, Embed Cover, Incognito, Trim) with clean FlowRow wrapping
+            // Option Chips (Codec/Container, Live-from-start, Subtitles, Embed Cover, Incognito, Trim, Subs/Thumb Only)
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                if (activeTab == 0 && mediaInfo.mkvVideoFormats.isNotEmpty()) {
+                    TogglePill(
+                        label = if (useMkvNative) "MKV · VP9/AV1" else "MP4 · H.264",
+                        checked = useMkvNative,
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            useMkvNative = !useMkvNative
+                        }
+                    )
+                }
+                if (mediaInfo.isLive) {
+                    TogglePill(
+                        label = "Live from start",
+                        checked = liveFromStart,
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            liveFromStart = !liveFromStart
+                        }
+                    )
+                }
                 if (activeTab == 0) {
                     TogglePill(
                         label = "Subtitles",
@@ -371,12 +416,30 @@ fun FormatPickerBottomSheet(
                         incognito = !incognito
                     }
                 )
+                if (!mediaInfo.isLive) {
+                    TogglePill(
+                        label = "Trim",
+                        checked = showTrim,
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            showTrim = !showTrim
+                        }
+                    )
+                }
                 TogglePill(
-                    label = "Trim",
-                    checked = showTrim,
+                    label = "Subs only (SRT)",
+                    checked = false,
                     onClick = {
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        showTrim = !showTrim
+                        onDownload(YtDlpEngine.subtitleOnlyFormat(subtitleLang), false, false, incognito)
+                    }
+                )
+                TogglePill(
+                    label = "Thumb only (JPG)",
+                    checked = false,
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onDownload(YtDlpEngine.thumbnailOnlyFormat(), false, false, incognito)
                     }
                 )
             }
@@ -473,7 +536,10 @@ fun FormatPickerBottomSheet(
                             YtDlpEngine.buildTrimSection(trimStart, trimEnd)
                         }
                     } else null
-                    val fmt = baseFmt.copy(trimSection = trim)
+                    val fmt = baseFmt.copy(
+                        trimSection = trim,
+                        liveFromStart = mediaInfo.isLive && liveFromStart
+                    )
                     FormatPickerMemory.lastTab = activeTab
                     FormatPickerMemory.lastEmbedSubs = embedSubtitles
                     if (activeTab == 0) {

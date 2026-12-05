@@ -1,0 +1,14 @@
+<resources>
+    <string name="app_name">Stow</string>
+    <string name="paste_link">Pegar enlace</string>
+    <string name="download">Descargar</string>
+    <string name="saving_to_gallery">Guardando en la galería…</string>
+    <string name="saved_to_gallery">¡Guardado en la galería!</string>
+    <string name="error_invalid_url">Introduce un enlace http:// o https:// válido de un sitio compatible.</string>
+    <string name="error_stories_unsupported">Las historias requieren cookies de sesión en Ajustes.</string>
+    <string name="error_private_account">No se puede acceder a contenido privado sin cookies.</string>
+    <string name="error_post_not_found">Contenido no encontrado o eliminado.</string>
+    <string name="error_network_rate_limited">Límite de solicitudes alcanzado. Inténtalo más tarde o añade cookies en Ajustes.</string>
+    <string name="error_parser_outdated">Error al analizar el enlace. Actualiza yt-dlp (Nightly) en Ajustes.</string>
+    <string name="error_no_internet">Sin conexión a internet.</string>
+</resources>

@@ -29,14 +29,20 @@ class LibraryViewModel(
     private val _searchQuery = MutableStateFlow("")
     private val _selectedTag = MutableStateFlow<String?>(null)
     private val _selectedIds = MutableStateFlow<Set<Long>>(emptySet())
+    private val _missingFileIds = MutableStateFlow<Set<Long>>(emptySet())
 
     init {
-        pruneStaleEntries()
+        refreshFileStatus()
     }
 
     fun pruneStaleEntries() {
+        refreshFileStatus()
+    }
+
+    fun refreshFileStatus() {
         viewModelScope.launch {
             libraryRepository.pruneDeletedEntries()
+            _missingFileIds.value = libraryRepository.findMissingFileIds()
         }
     }
 
@@ -61,8 +67,9 @@ class LibraryViewModel(
 
     val uiState: StateFlow<LibraryUiState> = combine(
         libraryRepository.observeAllMedia(),
-        filterParams
-    ) { allItems, params ->
+        filterParams,
+        _missingFileIds
+    ) { allItems, params, missingIds ->
         val trimmedQuery = params.query.trim().lowercase()
         val filtered = allItems.filter { item ->
             val matchesType = when (params.filter) {
@@ -85,6 +92,8 @@ class LibraryViewModel(
         val sorted = when (params.sort) {
             "OLDEST" -> filtered.sortedBy { it.createdAtMs }
             "LARGEST" -> filtered.sortedByDescending { it.fileSizeBytes }
+            "DURATION" -> filtered.sortedByDescending { it.durationSec }
+            "PLATFORM" -> filtered.sortedBy { it.platform.lowercase().ifBlank { "zzz" } }
             "CREATOR" -> filtered.sortedBy { it.creatorHandle.lowercase().ifBlank { "zzz" } }
             else -> filtered.sortedByDescending { it.createdAtMs }
         }
@@ -99,6 +108,7 @@ class LibraryViewModel(
             selectedTag = params.tag,
             availableTags = tags,
             selectedIds = params.selectedIds.filter { it in itemIds }.toSet(),
+            missingFileIds = missingIds.filter { it in itemIds }.toSet(),
             items = sorted,
             totalCount = allItems.size,
             videoCount = allItems.count { it.mediaType == "VIDEO" },
