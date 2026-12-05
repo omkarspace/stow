@@ -83,7 +83,9 @@ fun FormatPickerBottomSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val haptics = LocalHapticFeedback.current
-    var activeTab by remember { mutableIntStateOf(FormatPickerMemory.lastTab) } // 0 = VIDEO, 1 = AUDIO
+    var activeTab by remember(mediaInfo.id) {
+        mutableIntStateOf(if (mediaInfo.videoFormats.isEmpty()) 1 else FormatPickerMemory.lastTab)
+    } // 0 = VIDEO, 1 = AUDIO
     val options = if (activeTab == 0) mediaInfo.videoFormats else mediaInfo.audioFormats
     var selectedFormat by remember(activeTab, mediaInfo.id) {
         mutableStateOf(

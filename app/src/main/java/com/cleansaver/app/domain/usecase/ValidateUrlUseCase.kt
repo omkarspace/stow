@@ -23,15 +23,19 @@ class ValidateUrlUseCase {
         Pattern.CASE_INSENSITIVE
     )
     private val threadsPattern = Pattern.compile(
-        "^https?://(?:www\\.)?threads\\.(?:net|com)/(?:@([A-Za-z0-9._]+)/)?post/([A-Za-z0-9_-]{5,32})(?:/|\\?|$).*",
+        "^https?://(?:www\\.)?threads\\.(?:net|com)/(?:@([A-Za-z0-9._]+)/)?(?:post|t)/([A-Za-z0-9_-]{5,32})(?:/|\\?|$).*",
         Pattern.CASE_INSENSITIVE
     )
     private val xTwitterPattern = Pattern.compile(
-        "^https?://(?:www\\.|mobile\\.)?(?:x\\.com|twitter\\.com)/([A-Za-z0-9_]{1,30})/status/([0-9]{5,25})(?:/|\\?|$).*",
+        "^https?://(?:www\\.|mobile\\.)?(?:x\\.com|twitter\\.com|vxtwitter\\.com|fxtwitter\\.com)/([A-Za-z0-9_]{1,30})/status/([0-9]{5,25})(?:/|\\?|$).*",
         Pattern.CASE_INSENSITIVE
     )
     private val redditPattern = Pattern.compile(
-        "^https?://(?:www\\.|old\\.|m\\.)?reddit\\.com/r/([A-Za-z0-9_]+)/comments/([A-Za-z0-9]+)/?.*",
+        "^https?://(?:www\\.|old\\.|m\\.|np\\.)?reddit\\.com/r/([A-Za-z0-9_]+)/(?:comments|s)/([A-Za-z0-9]+)/?.*",
+        Pattern.CASE_INSENSITIVE
+    )
+    private val redditShortPattern = Pattern.compile(
+        "^https?://(?:www\\.)?redd\\.it/([A-Za-z0-9]{4,16})(?:/|\\?|$).*",
         Pattern.CASE_INSENSITIVE
     )
     private val pinterestPattern = Pattern.compile(
@@ -39,7 +43,7 @@ class ValidateUrlUseCase {
         Pattern.CASE_INSENSITIVE
     )
     private val tiktokPattern = Pattern.compile(
-        "^https?://(?:www\\.|m\\.|vm\\.|vt\\.)?tiktok\\.com/(?:@([A-Za-z0-9._]+)/video/([0-9]+)|([A-Za-z0-9_-]{6,20}))(?:/|\\?|$).*",
+        "^https?://(?:www\\.|m\\.|vm\\.|vt\\.)?tiktok\\.com/(?:@([A-Za-z0-9._]+)/(?:video|photo)/([0-9]+)|([A-Za-z0-9_-]{6,20}))(?:/|\\?|$).*",
         Pattern.CASE_INSENSITIVE
     )
     private val youtubeShortsPattern = Pattern.compile(
@@ -140,15 +144,34 @@ class ValidateUrlUseCase {
             )
         }
 
-        // 5. Reddit
+        // 5. Reddit (standard post, mobile /s/ share link, and redd.it shortlink)
         val redditMatcher = redditPattern.matcher(rawUrl)
         if (redditMatcher.matches()) {
             val sub = redditMatcher.group(1) ?: return Result.failure(CustomThrowable(AppError.InvalidUrl))
             val postId = redditMatcher.group(2) ?: return Result.failure(CustomThrowable(AppError.InvalidUrl))
+            val isShareToken = rawUrl.contains("/s/", ignoreCase = true)
+            val canonical = if (isShareToken) {
+                "https://www.reddit.com/r/$sub/s/$postId"
+            } else {
+                "https://www.reddit.com/r/$sub/comments/$postId/"
+            }
             return Result.success(
                 ParsedUrl(
                     rawUrl = rawUrl,
-                    canonicalUrl = "https://www.reddit.com/r/$sub/comments/$postId/",
+                    canonicalUrl = canonical,
+                    shortcode = postId,
+                    kind = UrlKind.POST,
+                    platform = Platform.REDDIT
+                )
+            )
+        }
+        val redditShortMatcher = redditShortPattern.matcher(rawUrl)
+        if (redditShortMatcher.matches()) {
+            val postId = redditShortMatcher.group(1) ?: return Result.failure(CustomThrowable(AppError.InvalidUrl))
+            return Result.success(
+                ParsedUrl(
+                    rawUrl = rawUrl,
+                    canonicalUrl = "https://www.reddit.com/comments/$postId/",
                     shortcode = postId,
                     kind = UrlKind.POST,
                     platform = Platform.REDDIT
@@ -171,17 +194,18 @@ class ValidateUrlUseCase {
             )
         }
 
-        // 7. TikTok
+        // 7. TikTok (videos, shortlinks, and photo slideshows)
         val tiktokMatcher = tiktokPattern.matcher(rawUrl)
         if (tiktokMatcher.matches()) {
             val videoId = tiktokMatcher.group(2) ?: tiktokMatcher.group(3)
                 ?: return Result.failure(CustomThrowable(AppError.InvalidUrl))
+            val isPhotoSlideshow = rawUrl.contains("/photo/", ignoreCase = true)
             return Result.success(
                 ParsedUrl(
                     rawUrl = rawUrl,
                     canonicalUrl = rawUrl.substringBefore("?"),
                     shortcode = videoId,
-                    kind = UrlKind.REEL,
+                    kind = if (isPhotoSlideshow) UrlKind.POST else UrlKind.REEL,
                     platform = Platform.TIKTOK
                 )
             )

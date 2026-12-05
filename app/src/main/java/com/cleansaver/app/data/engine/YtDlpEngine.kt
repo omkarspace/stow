@@ -86,8 +86,6 @@ class YtDlpEngine(
 ) {
     private val speedRegex = Regex("""(\d+(?:\.\d+)?\s*[KMG]i?B/s)""", RegexOption.IGNORE_CASE)
     private val illegalFsChars = Regex("""[\\/:*?"<>|\r\n\t]""")
-    private val fragmentFileRegex = Regex("""\.f\d+\.[a-z0-9]+$""", RegexOption.IGNORE_CASE)
-    private val jsonParser = Json { ignoreUnknownKeys = true; isLenient = true }
 
     private val cacheDir: File
         get() = File(context.cacheDir, "ytdlp_cache").apply { mkdirs() }
@@ -169,10 +167,7 @@ class YtDlpEngine(
         } catch (_: Exception) {}
     }
 
-    private fun isYouTubeUrl(url: String): Boolean {
-        val lower = url.lowercase()
-        return lower.contains("youtube.com") || lower.contains("youtu.be") || lower.contains("music.youtube.com")
-    }
+    private fun isYouTubeUrl(url: String): Boolean = FormatUtils.isYouTubeUrl(url)
 
     private fun applyCommonOptions(
         request: YoutubeDLRequest,
@@ -190,15 +185,6 @@ class YtDlpEngine(
         }
     }
 
-    private fun extractJsonObject(rawStdout: String): JsonObject {
-        val start = rawStdout.indexOf('{')
-        val end = rawStdout.lastIndexOf('}')
-        if (start < 0 || end <= start) {
-            throw IllegalStateException("No valid JSON output from yt-dlp")
-        }
-        return jsonParser.parseToJsonElement(rawStdout.substring(start, end + 1)).jsonObject
-    }
-
     suspend fun fetchPlaylistInfo(url: String): Result<StowPlaylistInfo> = withContext(Dispatchers.IO) {
         if (!awaitYtDlpReady()) {
             return@withContext Result.failure(CustomThrowable(AppError.EngineNotReady))
@@ -213,35 +199,12 @@ class YtDlpEngine(
                 applyCommonOptions(this, url, prefs)
             }
             val response = YoutubeDL.getInstance().execute(request, FETCH_PROCESS_ID)
-            val jsonObj = extractJsonObject(response.out.orEmpty())
-            val title = jsonObj["title"]?.jsonPrimitive?.content?.trim().orEmpty().ifBlank { "Playlist" }
-            val uploader = jsonObj["uploader"]?.jsonPrimitive?.content?.trim().orEmpty()
-            val rawEntries = jsonObj["entries"]?.jsonArray.orEmpty()
-            val entries = rawEntries.mapNotNull { el ->
-                val obj = el.jsonObject
-                val id = obj["id"]?.jsonPrimitive?.content.orEmpty()
-                val entryUrl = obj["url"]?.jsonPrimitive?.content?.takeIf { it.startsWith("http") }
-                    ?: obj["webpage_url"]?.jsonPrimitive?.content?.takeIf { it.startsWith("http") }
-                    ?: if (id.isNotBlank() && isYouTubeUrl(url)) "https://www.youtube.com/watch?v=$id" else null
-                if (entryUrl == null) return@mapNotNull null
-                val entryTitle = obj["title"]?.jsonPrimitive?.content?.trim().orEmpty().ifBlank { id.ifBlank { "Item" } }
-                val dur = obj["duration"]?.jsonPrimitive?.doubleOrNull?.toInt()
-                    ?: obj["duration"]?.jsonPrimitive?.intOrNull
-                    ?: 0
-                val up = obj["uploader"]?.jsonPrimitive?.content?.trim().orEmpty()
-                StowPlaylistEntry(
-                    id = id.ifBlank { entryUrl.hashCode().toString() },
-                    title = entryTitle,
-                    url = entryUrl,
-                    durationSec = dur,
-                    uploader = up
-                )
-            }
-            if (entries.isEmpty()) {
+            val playlistInfo = parsePlaylistInfoJson(response.out.orEmpty(), url)
+            if (playlistInfo.entries.isEmpty()) {
                 return@withContext Result.failure(CustomThrowable(AppError.PostNotFound))
             }
-            ExtractionLogger.log("YT-DLP", "Playlist resolved: $title (${entries.size} items)")
-            Result.success(StowPlaylistInfo(title = title, uploader = uploader, sourceUrl = url, entries = entries))
+            ExtractionLogger.log("YT-DLP", "Playlist resolved: ${playlistInfo.title} (${playlistInfo.entries.size} items)")
+            Result.success(playlistInfo)
         } catch (e: Exception) {
             ExtractionLogger.log("YT-DLP", "Playlist fetch error: ${e.message}")
             Result.failure(mapYtDlpError(e.message.orEmpty()))
@@ -279,12 +242,9 @@ class YtDlpEngine(
                 }
             }
 
-            val jsonObj = extractJsonObject(rawOut)
-            val resolvedId = jsonObj["id"]?.jsonPrimitive?.content?.trim()?.takeIf { it.isNotBlank() }
-                ?: url.hashCode().toString()
-
+            val parsedBase = parseMediaInfoJson(rawOut, url)
             // Persist info JSON to cache so download() skips the slow second extraction via --load-info-json!
-            val safeId = resolvedId.replace(illegalFsChars, "_").take(40)
+            val safeId = parsedBase.id.replace(illegalFsChars, "_").take(40)
             val savedJsonFile = File(infoCacheDir, "info_${safeId}.json")
             val infoJsonPath = try {
                 val start = rawOut.indexOf('{')
@@ -297,133 +257,12 @@ class YtDlpEngine(
                 null
             }
 
-            val rawFormats = jsonObj["formats"]?.jsonArray.orEmpty().mapNotNull {
-                runCatching { it.jsonObject }.getOrNull()
-            }
-
-            val allHeights = rawFormats
-                .filter { fmt ->
-                    val h = fmt["height"]?.jsonPrimitive?.intOrNull ?: 0
-                    val vcodec = fmt["vcodec"]?.jsonPrimitive?.content ?: "none"
-                    h >= 240 && vcodec != "none"
-                }
-                .groupBy { it["height"]?.jsonPrimitive?.intOrNull ?: 0 }
-                .entries
-                .sortedByDescending { it.key }
-
-            val preferredBuckets = listOf(2160, 1440, 1080, 720, 480, 360)
-            val selectedHeights = if (allHeights.size <= 6) {
-                allHeights
-            } else {
-                val picked = preferredBuckets.mapNotNull { target ->
-                    allHeights.firstOrNull { it.key == target }
-                }
-                if (picked.size >= 3) picked else allHeights.take(6)
-            }
-
-            val videoOptions = mutableListOf<StowFormatOption>()
-            if (selectedHeights.isEmpty()) {
-                videoOptions.add(
-                    StowFormatOption(
-                        id = "best_mp4",
-                        label = "Best Quality · MP4",
-                        sizeLabel = "Auto",
-                        formatSelector = "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best",
-                        isAudio = false
-                    )
-                )
-            } else {
-                selectedHeights.forEach { (height, group) ->
-                    val sizeBytes = group.maxOfOrNull { fmt ->
-                        val exact = fmt["filesize"]?.jsonPrimitive?.longOrNull ?: 0L
-                        val approx = fmt["filesize_approx"]?.jsonPrimitive?.longOrNull ?: 0L
-                        if (exact > 0L) exact else approx
-                    } ?: 0L
-                    val badge = when {
-                        height >= 2160 -> "4K (${height}p) · MP4"
-                        height >= 1440 -> "2K (${height}p) · MP4"
-                        else -> "${height}p · MP4"
-                    }
-                    videoOptions.add(
-                        StowFormatOption(
-                            id = "v_$height",
-                            label = badge,
-                            sizeLabel = if (sizeBytes > 0) formatFileSize(sizeBytes) else "Auto",
-                            formatSelector = "bestvideo[height<=$height][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=$height]+bestaudio/best[height<=$height]/best",
-                            isAudio = false
-                        )
-                    )
-                }
-            }
-
-            val audioOptions = listOf(
-                StowFormatOption(
-                    id = "a_m4a",
-                    label = "Audio · M4A (Original)",
-                    sizeLabel = "Fast",
-                    formatSelector = "bestaudio[ext=m4a]/bestaudio",
-                    isAudio = true,
-                    audioExt = "m4a"
-                ),
-                StowFormatOption(
-                    id = "a_opus",
-                    label = "Audio · OPUS (Best)",
-                    sizeLabel = "Smallest",
-                    formatSelector = "bestaudio[ext=webm]/bestaudio",
-                    isAudio = true,
-                    audioExt = "opus"
-                ),
-                StowFormatOption(
-                    id = "a_mp3",
-                    label = "Audio · MP3 (320 kbps)",
-                    sizeLabel = "Universal",
-                    formatSelector = "bestaudio/best",
-                    isAudio = true,
-                    audioExt = "mp3"
-                ),
-                StowFormatOption(
-                    id = "a_flac",
-                    label = "Audio · FLAC (Lossless)",
-                    sizeLabel = "Hi-Fi",
-                    formatSelector = "bestaudio/best",
-                    isAudio = true,
-                    audioExt = "flac"
-                )
-            )
-
-            val cleanTitle = jsonObj["title"]?.jsonPrimitive?.content?.trim()?.takeIf { it.isNotBlank() }
-                ?: "Untitled Media"
-            val creator = jsonObj["uploader"]?.jsonPrimitive?.content?.trim()?.takeIf { it.isNotBlank() }
-                ?: jsonObj["channel"]?.jsonPrimitive?.content?.trim()?.takeIf { it.isNotBlank() }
-                ?: jsonObj["extractor"]?.jsonPrimitive?.content?.trim()
-                ?: ""
-            val platform = jsonObj["extractor_key"]?.jsonPrimitive?.content?.trim()?.takeIf { it.isNotBlank() }
-                ?: jsonObj["extractor"]?.jsonPrimitive?.content?.trim()
-                ?: "Web"
-            val durationSec = jsonObj["duration"]?.jsonPrimitive?.doubleOrNull?.toInt()
-                ?: jsonObj["duration"]?.jsonPrimitive?.intOrNull
-                ?: 0
-            val thumbnailUrl = jsonObj["thumbnail"]?.jsonPrimitive?.content?.trim()?.takeIf { it.startsWith("http") }
-            val webpageUrl = jsonObj["webpage_url"]?.jsonPrimitive?.content?.trim()?.takeIf { it.startsWith("http") }
-                ?: url
-            val description = jsonObj["description"]?.jsonPrimitive?.content
-            val alreadySaved = downloadedMediaDao.findExisting(resolvedId, 0) != null
-
-            val mediaInfo = StowMediaInfo(
-                id = resolvedId,
-                title = cleanTitle,
-                creator = creator,
-                platform = platform,
-                durationSec = durationSec,
-                thumbnailUrl = thumbnailUrl,
-                sourceUrl = webpageUrl,
-                description = description,
-                videoFormats = videoOptions,
-                audioFormats = audioOptions,
+            val alreadySaved = downloadedMediaDao.findExisting(parsedBase.id, 0) != null
+            val mediaInfo = parsedBase.copy(
                 alreadyInLibrary = alreadySaved,
                 infoJsonPath = infoJsonPath
             )
-            ExtractionLogger.log("YT-DLP", "Resolved: ${mediaInfo.title} ($platform, ${videoOptions.size} video opts)")
+            ExtractionLogger.log("YT-DLP", "Resolved: ${mediaInfo.title} (${mediaInfo.platform}, ${mediaInfo.videoFormats.size} video opts)")
             Result.success(mediaInfo)
         } catch (e: Exception) {
             ExtractionLogger.log("YT-DLP", "Fetch error: ${e.message}")
@@ -622,11 +461,7 @@ class YtDlpEngine(
                 ?: throw IllegalStateException("Download completed but no media file was produced")
 
             val ext = outputFile.extension.lowercase().ifBlank { if (format.isAudio) format.audioExt else "mp4" }
-            val mediaType = when {
-                format.isAudio || ext in AUDIO_EXTS -> MediaType.AUDIO
-                ext in IMAGE_EXTS -> MediaType.IMAGE
-                else -> MediaType.VIDEO
-            }
+            val mediaType = classifyOutputMediaType(ext, format.isAudio)
 
             val safeTitle = sanitizeFileName(mediaInfo.title, maxLen = 60).ifBlank { mediaInfo.id }
             val displayFileName = if (prefs.namingPattern == "CREATOR_DATE" && mediaInfo.creator.isNotBlank()) {
@@ -685,35 +520,11 @@ class YtDlpEngine(
         }
     }
 
-    private fun pickFinalMediaFile(tempDir: File, isAudio: Boolean): File? {
-        val candidates = tempDir.listFiles()
-            ?.filter { file ->
-                if (!file.isFile || file.length() <= 0L) return@filter false
-                val ext = file.extension.lowercase()
-                ext !in IGNORED_TEMP_EXTS && !file.name.endsWith(".part") && !file.name.endsWith(".ytdl")
-            }
-            .orEmpty()
-        if (candidates.isEmpty()) return null
+    private fun pickFinalMediaFile(tempDir: File, isAudio: Boolean): File? =
+        Companion.pickFinalMediaFile(tempDir, isAudio)
 
-        val preferredExts = if (isAudio) AUDIO_EXTS else VIDEO_EXTS
-        val nonFragments = candidates.filterNot { fragmentFileRegex.containsMatchIn(it.name) }
-        val pool = nonFragments.ifEmpty { candidates }
-        return pool.filter { it.extension.lowercase() in preferredExts }.maxByOrNull { it.length() }
-            ?: pool.maxByOrNull { it.length() }
-    }
-
-    private fun detectPhaseFromLine(line: String): String? {
-        return when {
-            line.contains("[Merger]", ignoreCase = true) -> "Merging video & audio (FFmpeg)..."
-            line.contains("[ExtractAudio]", ignoreCase = true) -> "Converting audio (FFmpeg)..."
-            line.contains("[EmbedThumbnail]", ignoreCase = true) -> "Embedding cover art..."
-            line.contains("[EmbedSubtitle]", ignoreCase = true) -> "Embedding subtitles..."
-            line.contains("[SponsorBlock]", ignoreCase = true) -> "Trimming sponsor segments..."
-            line.contains("[Fixup", ignoreCase = true) -> "Finalizing container..."
-            line.contains("[download] Destination:", ignoreCase = true) -> ""
-            else -> null
-        }
-    }
+    private fun detectPhaseFromLine(line: String): String? =
+        Companion.detectPhaseFromLine(line)
 
     private fun isRetryableYouTubeError(msg: String): Boolean {
         return msg.contains("403", ignoreCase = true) ||
@@ -765,8 +576,228 @@ class YtDlpEngine(
         const val FETCH_PROCESS_ID = "stow_fetch"
         private val AUDIO_EXTS = setOf("mp3", "m4a", "opus", "ogg", "wav", "flac", "aac")
         private val VIDEO_EXTS = setOf("mp4", "mkv", "webm", "mov")
-        private val IMAGE_EXTS = setOf("jpg", "jpeg", "png", "webp")
+        private val IMAGE_EXTS = setOf("jpg", "jpeg", "png", "webp", "gif")
         private val IGNORED_TEMP_EXTS = setOf("part", "ytdl", "srt", "vtt", "lrc", "json", "txt", "temp")
+        private val FRAGMENT_FILE_REGEX = Regex("""\.f\d+\.[a-z0-9]+$""", RegexOption.IGNORE_CASE)
+        private val SHARED_JSON = Json { ignoreUnknownKeys = true; isLenient = true }
+
+        internal fun extractJsonObject(rawStdout: String): JsonObject {
+            val start = rawStdout.indexOf('{')
+            val end = rawStdout.lastIndexOf('}')
+            if (start < 0 || end <= start) {
+                throw IllegalStateException("No valid JSON output from yt-dlp")
+            }
+            return SHARED_JSON.parseToJsonElement(rawStdout.substring(start, end + 1)).jsonObject
+        }
+
+        internal fun parsePlaylistInfoJson(rawStdout: String, sourceUrl: String): StowPlaylistInfo {
+            val jsonObj = extractJsonObject(rawStdout)
+            val title = jsonObj["title"]?.jsonPrimitive?.content?.trim().orEmpty().ifBlank { "Playlist" }
+            val uploader = jsonObj["uploader"]?.jsonPrimitive?.content?.trim().orEmpty()
+            val rawEntries = jsonObj["entries"]?.jsonArray.orEmpty()
+            val entries = rawEntries.mapNotNull { el ->
+                val obj = el.jsonObject
+                val id = obj["id"]?.jsonPrimitive?.content.orEmpty()
+                val entryUrl = obj["url"]?.jsonPrimitive?.content?.takeIf { it.startsWith("http") }
+                    ?: obj["webpage_url"]?.jsonPrimitive?.content?.takeIf { it.startsWith("http") }
+                    ?: if (id.isNotBlank() && FormatUtils.isYouTubeUrl(sourceUrl)) "https://www.youtube.com/watch?v=$id" else null
+                if (entryUrl == null) return@mapNotNull null
+                val entryTitle = obj["title"]?.jsonPrimitive?.content?.trim().orEmpty().ifBlank { id.ifBlank { "Item" } }
+                val dur = obj["duration"]?.jsonPrimitive?.doubleOrNull?.toInt()
+                    ?: obj["duration"]?.jsonPrimitive?.intOrNull
+                    ?: 0
+                val up = obj["uploader"]?.jsonPrimitive?.content?.trim().orEmpty()
+                StowPlaylistEntry(
+                    id = id.ifBlank { entryUrl.hashCode().toString() },
+                    title = entryTitle,
+                    url = entryUrl,
+                    durationSec = dur,
+                    uploader = up
+                )
+            }
+            return StowPlaylistInfo(title = title, uploader = uploader, sourceUrl = sourceUrl, entries = entries)
+        }
+
+        internal fun parseMediaInfoJson(
+            rawStdout: String,
+            sourceUrl: String,
+            alreadyInLibrary: Boolean = false,
+            infoJsonPath: String? = null
+        ): StowMediaInfo {
+            val jsonObj = extractJsonObject(rawStdout)
+            val resolvedId = jsonObj["id"]?.jsonPrimitive?.content?.trim()?.takeIf { it.isNotBlank() }
+                ?: sourceUrl.hashCode().toString()
+
+            val rawFormats = jsonObj["formats"]?.jsonArray.orEmpty().mapNotNull {
+                runCatching { it.jsonObject }.getOrNull()
+            }
+
+            val isPureAudioTrack = rawFormats.isNotEmpty() && rawFormats.all { fmt ->
+                val vcodec = fmt["vcodec"]?.jsonPrimitive?.content?.lowercase()
+                vcodec == "none"
+            }
+
+            val allHeights = rawFormats
+                .filter { fmt ->
+                    val h = fmt["height"]?.jsonPrimitive?.intOrNull ?: 0
+                    val vcodec = fmt["vcodec"]?.jsonPrimitive?.content ?: "none"
+                    h >= 240 && vcodec != "none"
+                }
+                .groupBy { it["height"]?.jsonPrimitive?.intOrNull ?: 0 }
+                .entries
+                .sortedByDescending { it.key }
+
+            val preferredBuckets = listOf(2160, 1440, 1080, 720, 480, 360)
+            val selectedHeights = if (allHeights.size <= 6) {
+                allHeights
+            } else {
+                val picked = preferredBuckets.mapNotNull { target ->
+                    allHeights.firstOrNull { it.key == target }
+                }
+                if (picked.size >= 3) picked else allHeights.take(6)
+            }
+
+            val videoOptions = mutableListOf<StowFormatOption>()
+            if (selectedHeights.isEmpty() && !isPureAudioTrack) {
+                videoOptions.add(
+                    StowFormatOption(
+                        id = "best_mp4",
+                        label = "Best Quality · MP4",
+                        sizeLabel = "Auto",
+                        formatSelector = "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best",
+                        isAudio = false
+                    )
+                )
+            } else {
+                selectedHeights.forEach { (height, group) ->
+                    val sizeBytes = group.maxOfOrNull { fmt ->
+                        val exact = fmt["filesize"]?.jsonPrimitive?.longOrNull ?: 0L
+                        val approx = fmt["filesize_approx"]?.jsonPrimitive?.longOrNull ?: 0L
+                        if (exact > 0L) exact else approx
+                    } ?: 0L
+                    val badge = when {
+                        height >= 2160 -> "4K (${height}p) · MP4"
+                        height >= 1440 -> "2K (${height}p) · MP4"
+                        else -> "${height}p · MP4"
+                    }
+                    videoOptions.add(
+                        StowFormatOption(
+                            id = "v_$height",
+                            label = badge,
+                            sizeLabel = if (sizeBytes > 0) formatFileSize(sizeBytes) else "Auto",
+                            formatSelector = "bestvideo[height<=$height][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=$height]+bestaudio/best[height<=$height]/best",
+                            isAudio = false
+                        )
+                    )
+                }
+            }
+
+            val audioOptions = listOf(
+                StowFormatOption(
+                    id = "a_m4a",
+                    label = "Audio · M4A (Original)",
+                    sizeLabel = "Fast",
+                    formatSelector = "bestaudio[ext=m4a]/bestaudio",
+                    isAudio = true,
+                    audioExt = "m4a"
+                ),
+                StowFormatOption(
+                    id = "a_opus",
+                    label = "Audio · OPUS (Best)",
+                    sizeLabel = "Smallest",
+                    formatSelector = "bestaudio[ext=webm]/bestaudio",
+                    isAudio = true,
+                    audioExt = "opus"
+                ),
+                StowFormatOption(
+                    id = "a_mp3",
+                    label = "Audio · MP3 (320 kbps)",
+                    sizeLabel = "Universal",
+                    formatSelector = "bestaudio/best",
+                    isAudio = true,
+                    audioExt = "mp3"
+                ),
+                StowFormatOption(
+                    id = "a_flac",
+                    label = "Audio · FLAC (Lossless)",
+                    sizeLabel = "Hi-Fi",
+                    formatSelector = "bestaudio/best",
+                    isAudio = true,
+                    audioExt = "flac"
+                )
+            )
+
+            val cleanTitle = jsonObj["title"]?.jsonPrimitive?.content?.trim()?.takeIf { it.isNotBlank() }
+                ?: "Untitled Media"
+            val creator = jsonObj["uploader"]?.jsonPrimitive?.content?.trim()?.takeIf { it.isNotBlank() }
+                ?: jsonObj["channel"]?.jsonPrimitive?.content?.trim()?.takeIf { it.isNotBlank() }
+                ?: jsonObj["extractor"]?.jsonPrimitive?.content?.trim()
+                ?: ""
+            val platform = jsonObj["extractor_key"]?.jsonPrimitive?.content?.trim()?.takeIf { it.isNotBlank() }
+                ?: jsonObj["extractor"]?.jsonPrimitive?.content?.trim()
+                ?: "Web"
+            val durationSec = jsonObj["duration"]?.jsonPrimitive?.doubleOrNull?.toInt()
+                ?: jsonObj["duration"]?.jsonPrimitive?.intOrNull
+                ?: 0
+            val thumbnailUrl = jsonObj["thumbnail"]?.jsonPrimitive?.content?.trim()?.takeIf { it.startsWith("http") }
+            val webpageUrl = jsonObj["webpage_url"]?.jsonPrimitive?.content?.trim()?.takeIf { it.startsWith("http") }
+                ?: sourceUrl
+            val description = jsonObj["description"]?.jsonPrimitive?.content
+
+            return StowMediaInfo(
+                id = resolvedId,
+                title = cleanTitle,
+                creator = creator,
+                platform = platform,
+                durationSec = durationSec,
+                thumbnailUrl = thumbnailUrl,
+                sourceUrl = webpageUrl,
+                description = description,
+                videoFormats = videoOptions,
+                audioFormats = audioOptions,
+                alreadyInLibrary = alreadyInLibrary,
+                infoJsonPath = infoJsonPath
+            )
+        }
+
+        internal fun classifyOutputMediaType(ext: String, isAudioFormat: Boolean): MediaType {
+            val lower = ext.lowercase()
+            return when {
+                isAudioFormat || lower in AUDIO_EXTS -> MediaType.AUDIO
+                lower in IMAGE_EXTS -> MediaType.IMAGE
+                else -> MediaType.VIDEO
+            }
+        }
+
+        internal fun pickFinalMediaFile(tempDir: File, isAudio: Boolean): File? {
+            val candidates = tempDir.listFiles()
+                ?.filter { file ->
+                    if (!file.isFile || file.length() <= 0L) return@filter false
+                    val ext = file.extension.lowercase()
+                    ext !in IGNORED_TEMP_EXTS && !file.name.endsWith(".part") && !file.name.endsWith(".ytdl")
+                }
+                .orEmpty()
+            if (candidates.isEmpty()) return null
+
+            val preferredExts = if (isAudio) AUDIO_EXTS else VIDEO_EXTS
+            val nonFragments = candidates.filterNot { FRAGMENT_FILE_REGEX.containsMatchIn(it.name) }
+            val pool = nonFragments.ifEmpty { candidates }
+            return pool.filter { it.extension.lowercase() in preferredExts }.maxByOrNull { it.length() }
+                ?: pool.maxByOrNull { it.length() }
+        }
+
+        internal fun detectPhaseFromLine(line: String): String? {
+            return when {
+                line.contains("[Merger]", ignoreCase = true) -> "Merging video & audio (FFmpeg)..."
+                line.contains("[ExtractAudio]", ignoreCase = true) -> "Converting audio (FFmpeg)..."
+                line.contains("[EmbedThumbnail]", ignoreCase = true) -> "Embedding cover art..."
+                line.contains("[EmbedSubtitle]", ignoreCase = true) -> "Embedding subtitles..."
+                line.contains("[SponsorBlock]", ignoreCase = true) -> "Trimming sponsor segments..."
+                line.contains("[Fixup", ignoreCase = true) -> "Finalizing container..."
+                line.contains("[download] Destination:", ignoreCase = true) -> ""
+                else -> null
+            }
+        }
 
         /**
          * Only treat explicit playlist URLs as playlists (avoid slow flat-playlist scans on YouTube watch+Mix links).

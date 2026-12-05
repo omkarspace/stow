@@ -10,6 +10,8 @@ import com.cleansaver.app.util.ExtractionLogger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -71,6 +73,8 @@ class MultiPlatformExtractor(
         val apiUrl = parsedUrl.canonicalUrl
             .replace("https://x.com/", "https://api.vxtwitter.com/")
             .replace("https://twitter.com/", "https://api.vxtwitter.com/")
+            .replace("https://vxtwitter.com/", "https://api.vxtwitter.com/")
+            .replace("https://fxtwitter.com/", "https://api.vxtwitter.com/")
         val request = Request.Builder().url(apiUrl).header("User-Agent", ua).build()
 
         okHttpClient.newCall(request).execute().use { response ->
@@ -79,36 +83,41 @@ class MultiPlatformExtractor(
             if (!response.isSuccessful) return Result.failure(CustomThrowable(AppError.ParserOutdated))
 
             val body = response.body?.string() ?: return Result.failure(CustomThrowable(AppError.ParserOutdated))
-            val root = json.parseToJsonElement(body).jsonObject
-            val caption = root["text"]?.jsonPrimitive?.content
-            val creator = root["user_screen_name"]?.jsonPrimitive?.content
-            val mediaExtended = root["media_extended"]?.jsonArray ?: return Result.failure(CustomThrowable(AppError.PostNotFound))
-
-            val candidates = mediaExtended.mapIndexedNotNull { idx, elem ->
-                val obj = elem.jsonObject
-                val url = obj["url"]?.jsonPrimitive?.content ?: return@mapIndexedNotNull null
-                val typeStr = obj["type"]?.jsonPrimitive?.content?.lowercase() ?: "image"
-                val thumb = obj["thumbnail_url"]?.jsonPrimitive?.content
-                MediaCandidate(
-                    shortcode = parsedUrl.shortcode,
-                    slideIndex = idx,
-                    mediaType = if (typeStr == "video" || typeStr == "gif") MediaType.VIDEO else MediaType.IMAGE,
-                    downloadUrl = url,
-                    thumbnailUrl = thumb ?: url.takeIf { typeStr == "image" },
-                    caption = caption,
-                    creatorHandle = creator,
-                    platform = Platform.X_TWITTER,
-                    sourceUrl = parsedUrl.canonicalUrl
-                )
-            }
-            return if (candidates.isNotEmpty()) Result.success(candidates)
-            else Result.failure(CustomThrowable(AppError.PostNotFound))
+            return parseXTwitterJson(body, parsedUrl)
         }
+    }
+
+    internal fun parseXTwitterJson(body: String, parsedUrl: ParsedUrl): Result<List<MediaCandidate>> {
+        val root = json.parseToJsonElement(body).jsonObject
+        val caption = root["text"]?.jsonPrimitive?.content
+        val creator = root["user_screen_name"]?.jsonPrimitive?.content
+        val mediaExtended = root["media_extended"]?.jsonArray
+            ?: return Result.failure(CustomThrowable(AppError.PostNotFound))
+
+        val candidates = mediaExtended.mapIndexedNotNull { idx, elem ->
+            val obj = elem.jsonObject
+            val url = obj["url"]?.jsonPrimitive?.content ?: return@mapIndexedNotNull null
+            val typeStr = obj["type"]?.jsonPrimitive?.content?.lowercase() ?: "image"
+            val thumb = obj["thumbnail_url"]?.jsonPrimitive?.content
+            MediaCandidate(
+                shortcode = parsedUrl.shortcode,
+                slideIndex = idx,
+                mediaType = if (typeStr == "video" || typeStr == "gif") MediaType.VIDEO else MediaType.IMAGE,
+                downloadUrl = url,
+                thumbnailUrl = thumb ?: url.takeIf { typeStr == "image" },
+                caption = caption,
+                creatorHandle = creator,
+                platform = Platform.X_TWITTER,
+                sourceUrl = parsedUrl.canonicalUrl
+            )
+        }
+        return if (candidates.isNotEmpty()) Result.success(candidates)
+        else Result.failure(CustomThrowable(AppError.PostNotFound))
     }
 
     private fun extractReddit(parsedUrl: ParsedUrl): Result<List<MediaCandidate>> {
         val jsonUrl = parsedUrl.canonicalUrl.trimEnd('/') + ".json"
-        val request = Request.Builder().url(jsonUrl).header("User-Agent", "Stow/3.0 (Android)").build()
+        val request = Request.Builder().url(jsonUrl).header("User-Agent", "Stow/3.2 (Android)").build()
 
         okHttpClient.newCall(request).execute().use { response ->
             ExtractionLogger.log("REDDIT", "HTTP ${response.code}")
@@ -117,65 +126,127 @@ class MultiPlatformExtractor(
             if (!response.isSuccessful) return Result.failure(CustomThrowable(AppError.ParserOutdated))
 
             val body = response.body?.string() ?: return Result.failure(CustomThrowable(AppError.ParserOutdated))
-            val listing = json.parseToJsonElement(body).jsonArray.firstOrNull()?.jsonObject
-            val postData = listing?.get("data")?.jsonObject
-                ?.get("children")?.jsonArray?.firstOrNull()?.jsonObject
-                ?.get("data")?.jsonObject
-                ?: return Result.failure(CustomThrowable(AppError.PostNotFound))
-
-            val title = postData["title"]?.jsonPrimitive?.content
-            val author = postData["author"]?.jsonPrimitive?.content
-            val thumb = postData["thumbnail"]?.jsonPrimitive?.content?.takeIf { it.startsWith("http") }
-
-            val videoUrl = postData["secure_media"]?.jsonObject
-                ?.get("reddit_video")?.jsonObject
-                ?.get("fallback_url")?.jsonPrimitive?.content
-                ?.replace("&amp;", "&")
-
-            if (!videoUrl.isNullOrBlank()) {
-                // Reddit serves DASH video & audio separately; derive companion DASH audio URL for MediaMuxer
-                val basePath = videoUrl.substringBeforeLast("/")
-                val audioUrl = "$basePath/DASH_AUDIO_128.mp4"
-                return Result.success(
-                    listOf(
-                        MediaCandidate(
-                            shortcode = parsedUrl.shortcode,
-                            slideIndex = 0,
-                            mediaType = MediaType.VIDEO,
-                            downloadUrl = videoUrl,
-                            thumbnailUrl = thumb,
-                            audioUrl = audioUrl,
-                            caption = title,
-                            creatorHandle = author,
-                            platform = Platform.REDDIT,
-                            sourceUrl = parsedUrl.canonicalUrl
-                        )
-                    )
-                )
-            }
-
-            val directUrl = postData["url_overridden_by_dest"]?.jsonPrimitive?.content
-                ?.replace("&amp;", "&")
-            if (!directUrl.isNullOrBlank() && (directUrl.endsWith(".jpg") || directUrl.endsWith(".jpeg") || directUrl.endsWith(".png") || directUrl.endsWith(".webp"))) {
-                return Result.success(
-                    listOf(
-                        MediaCandidate(
-                            shortcode = parsedUrl.shortcode,
-                            slideIndex = 0,
-                            mediaType = MediaType.IMAGE,
-                            downloadUrl = directUrl,
-                            thumbnailUrl = directUrl,
-                            caption = title,
-                            creatorHandle = author,
-                            platform = Platform.REDDIT,
-                            sourceUrl = parsedUrl.canonicalUrl
-                        )
-                    )
-                )
-            }
-
-            return Result.failure(CustomThrowable(AppError.PostNotFound))
+            return parseRedditJson(body, parsedUrl)
         }
+    }
+
+    internal fun parseRedditJson(body: String, parsedUrl: ParsedUrl): Result<List<MediaCandidate>> {
+        val listing = json.parseToJsonElement(body).jsonArray.firstOrNull()?.jsonObject
+        val postData = listing?.get("data")?.jsonObject
+            ?.get("children")?.jsonArray?.firstOrNull()?.jsonObject
+            ?.get("data")?.jsonObject
+            ?: return Result.failure(CustomThrowable(AppError.PostNotFound))
+
+        val title = postData["title"]?.jsonPrimitive?.content
+        val author = postData["author"]?.jsonPrimitive?.content
+
+        val directCandidates = extractRedditCandidatesFromPostData(postData, parsedUrl, title, author)
+        if (directCandidates.isNotEmpty()) {
+            return Result.success(directCandidates)
+        }
+
+        // Crosspost fallback: media often resides inside crosspost_parent_list[0]
+        val crosspostParent = postData["crosspost_parent_list"]?.jsonArray?.firstOrNull()?.jsonObject
+        if (crosspostParent != null) {
+            val crosspostCandidates = extractRedditCandidatesFromPostData(crosspostParent, parsedUrl, title, author)
+            if (crosspostCandidates.isNotEmpty()) {
+                return Result.success(crosspostCandidates)
+            }
+        }
+
+        return Result.failure(CustomThrowable(AppError.PostNotFound))
+    }
+
+    private fun extractRedditCandidatesFromPostData(
+        postData: JsonObject,
+        parsedUrl: ParsedUrl,
+        title: String?,
+        author: String?
+    ): List<MediaCandidate> {
+        val thumb = postData["thumbnail"]?.jsonPrimitive?.content?.takeIf { it.startsWith("http") }
+
+        // 1. Reddit DASH video + companion audio
+        val videoUrl = postData["secure_media"]?.jsonObject
+            ?.get("reddit_video")?.jsonObject
+            ?.get("fallback_url")?.jsonPrimitive?.content
+            ?.replace("&amp;", "&")
+        if (!videoUrl.isNullOrBlank()) {
+            val basePath = videoUrl.substringBeforeLast("/")
+            val audioUrl = "$basePath/DASH_AUDIO_128.mp4"
+            return listOf(
+                MediaCandidate(
+                    shortcode = parsedUrl.shortcode,
+                    slideIndex = 0,
+                    mediaType = MediaType.VIDEO,
+                    downloadUrl = videoUrl,
+                    thumbnailUrl = thumb,
+                    audioUrl = audioUrl,
+                    caption = title,
+                    creatorHandle = author,
+                    platform = Platform.REDDIT,
+                    sourceUrl = parsedUrl.canonicalUrl
+                )
+            )
+        }
+
+        // 2. Reddit Multi-Image / Animated Gallery (is_gallery + gallery_data + media_metadata)
+        val isGallery = postData["is_gallery"]?.jsonPrimitive?.booleanOrNull == true
+        val mediaMetadata = postData["media_metadata"]?.jsonObject
+        if (isGallery && mediaMetadata != null) {
+            val orderedIds = postData["gallery_data"]?.jsonObject
+                ?.get("items")?.jsonArray
+                ?.mapNotNull { it.jsonObject["media_id"]?.jsonPrimitive?.content }
+                ?.takeIf { it.isNotEmpty() }
+                ?: mediaMetadata.keys.toList()
+
+            val galleryCandidates = orderedIds.mapIndexedNotNull { idx, mediaId ->
+                val meta = mediaMetadata[mediaId]?.jsonObject ?: return@mapIndexedNotNull null
+                val source = meta["s"]?.jsonObject ?: return@mapIndexedNotNull null
+                val mp4Url = source["mp4"]?.jsonPrimitive?.content?.replace("&amp;", "&")
+                val imageUrl = (source["u"] ?: source["gif"])?.jsonPrimitive?.content?.replace("&amp;", "&")
+                val resolvedUrl = mp4Url ?: imageUrl ?: return@mapIndexedNotNull null
+                val mediaType = if (mp4Url != null) MediaType.VIDEO else MediaType.IMAGE
+                MediaCandidate(
+                    shortcode = parsedUrl.shortcode,
+                    slideIndex = idx,
+                    mediaType = mediaType,
+                    downloadUrl = resolvedUrl,
+                    thumbnailUrl = imageUrl ?: thumb,
+                    caption = title,
+                    creatorHandle = author,
+                    platform = Platform.REDDIT,
+                    sourceUrl = parsedUrl.canonicalUrl
+                )
+            }
+            if (galleryCandidates.isNotEmpty()) return galleryCandidates
+        }
+
+        // 3. Direct image or animated GIF post
+        val directUrl = postData["url_overridden_by_dest"]?.jsonPrimitive?.content
+            ?.replace("&amp;", "&")
+        val lowerPath = directUrl?.substringBefore("?")?.lowercase().orEmpty()
+        if (!directUrl.isNullOrBlank() && (
+                lowerPath.endsWith(".jpg") || lowerPath.endsWith(".jpeg") ||
+                    lowerPath.endsWith(".png") || lowerPath.endsWith(".webp") ||
+                    lowerPath.endsWith(".gif")
+                )
+        ) {
+            return listOf(
+                MediaCandidate(
+                    shortcode = parsedUrl.shortcode,
+                    slideIndex = 0,
+                    mediaType = MediaType.IMAGE,
+                    downloadUrl = directUrl,
+                    thumbnailUrl = directUrl,
+                    caption = title,
+                    creatorHandle = author,
+                    platform = Platform.REDDIT,
+                    sourceUrl = parsedUrl.canonicalUrl
+                )
+            )
+        }
+
+        return emptyList()
     }
 
     private fun extractTikTok(parsedUrl: ParsedUrl, preferDataSaver: Boolean): Result<List<MediaCandidate>> {
@@ -187,37 +258,70 @@ class MultiPlatformExtractor(
             ExtractionLogger.log("TIKTOK", "HTTP ${response.code}")
             if (response.isSuccessful) {
                 val body = response.body?.string() ?: ""
-                val root = json.parseToJsonElement(body).jsonObject
-                val data = root["data"]?.jsonObject
-                if (data != null) {
-                    val hdPlay = data["hdplay"]?.jsonPrimitive?.content?.takeIf { it.startsWith("http") }
-                    val sdPlay = data["play"]?.jsonPrimitive?.content?.takeIf { it.startsWith("http") }
-                    val chosen = if (preferDataSaver) (sdPlay ?: hdPlay) else (hdPlay ?: sdPlay)
-                    val cover = data["cover"]?.jsonPrimitive?.content?.takeIf { it.startsWith("http") }
-                    val title = data["title"]?.jsonPrimitive?.content
-                    val author = data["author"]?.jsonObject?.get("unique_id")?.jsonPrimitive?.content
-
-                    if (!chosen.isNullOrBlank()) {
-                        return Result.success(
-                            listOf(
-                                MediaCandidate(
-                                    shortcode = parsedUrl.shortcode,
-                                    slideIndex = 0,
-                                    mediaType = MediaType.VIDEO,
-                                    downloadUrl = chosen,
-                                    thumbnailUrl = cover,
-                                    caption = title,
-                                    creatorHandle = author,
-                                    platform = Platform.TIKTOK,
-                                    sourceUrl = parsedUrl.canonicalUrl
-                                )
-                            )
-                        )
-                    }
-                }
+                val parsed = parseTikTokJson(body, parsedUrl, preferDataSaver)
+                if (parsed.isSuccess) return parsed
             }
         }
         return extractGenericMetaHtml(parsedUrl)
+    }
+
+    internal fun parseTikTokJson(
+        body: String,
+        parsedUrl: ParsedUrl,
+        preferDataSaver: Boolean = false
+    ): Result<List<MediaCandidate>> {
+        val root = json.parseToJsonElement(body).jsonObject
+        val data = root["data"]?.jsonObject
+            ?: return Result.failure(CustomThrowable(AppError.PostNotFound))
+
+        val cover = data["cover"]?.jsonPrimitive?.content?.takeIf { it.startsWith("http") }
+        val title = data["title"]?.jsonPrimitive?.content
+        val author = data["author"]?.jsonObject?.get("unique_id")?.jsonPrimitive?.content
+
+        // 1. TikTok Photo Slideshow (data.images array)
+        val images = data["images"]?.jsonArray
+            ?.mapNotNull { it.jsonPrimitive.content.takeIf { url -> url.startsWith("http") } }
+            .orEmpty()
+        if (images.isNotEmpty()) {
+            val candidates = images.mapIndexed { idx, imgUrl ->
+                MediaCandidate(
+                    shortcode = parsedUrl.shortcode,
+                    slideIndex = idx,
+                    mediaType = MediaType.IMAGE,
+                    downloadUrl = imgUrl,
+                    thumbnailUrl = imgUrl,
+                    caption = title,
+                    creatorHandle = author,
+                    platform = Platform.TIKTOK,
+                    sourceUrl = parsedUrl.canonicalUrl
+                )
+            }
+            return Result.success(candidates)
+        }
+
+        // 2. TikTok Video (HD / SD without watermark)
+        val hdPlay = data["hdplay"]?.jsonPrimitive?.content?.takeIf { it.startsWith("http") }
+        val sdPlay = data["play"]?.jsonPrimitive?.content?.takeIf { it.startsWith("http") }
+        val chosen = if (preferDataSaver) (sdPlay ?: hdPlay) else (hdPlay ?: sdPlay)
+        if (!chosen.isNullOrBlank()) {
+            return Result.success(
+                listOf(
+                    MediaCandidate(
+                        shortcode = parsedUrl.shortcode,
+                        slideIndex = 0,
+                        mediaType = MediaType.VIDEO,
+                        downloadUrl = chosen,
+                        thumbnailUrl = cover,
+                        caption = title,
+                        creatorHandle = author,
+                        platform = Platform.TIKTOK,
+                        sourceUrl = parsedUrl.canonicalUrl
+                    )
+                )
+            )
+        }
+
+        return Result.failure(CustomThrowable(AppError.ParserOutdated))
     }
 
     private fun extractYouTubeShorts(parsedUrl: ParsedUrl, preferDataSaver: Boolean): Result<List<MediaCandidate>> {
@@ -233,35 +337,43 @@ class MultiPlatformExtractor(
             if (!response.isSuccessful) return Result.failure(CustomThrowable(AppError.ParserOutdated))
 
             val html = response.body?.string() ?: ""
-            val streams = mutableListOf<String>()
-            val matcher = ytStreamUrlPattern.matcher(html)
-            while (matcher.find()) {
-                val raw = matcher.group(1) ?: continue
-                streams.add(raw.replace("\\u0026", "&").replace("\\/", "/"))
-            }
+            return parseYouTubeShortsHtml(html, parsedUrl, preferDataSaver)
+        }
+    }
 
-            val chosen = if (preferDataSaver) streams.firstOrNull() else streams.lastOrNull()
-            val thumb = "https://i.ytimg.com/vi/${parsedUrl.shortcode}/hqdefault.jpg"
-            val title = matchFirst(ogDescPattern, html)?.replace("&amp;", "&")?.replace("&quot;", "\"")
+    internal fun parseYouTubeShortsHtml(
+        html: String,
+        parsedUrl: ParsedUrl,
+        preferDataSaver: Boolean = false
+    ): Result<List<MediaCandidate>> {
+        val streams = mutableListOf<String>()
+        val matcher = ytStreamUrlPattern.matcher(html)
+        while (matcher.find()) {
+            val raw = matcher.group(1) ?: continue
+            streams.add(raw.replace("\\u0026", "&").replace("\\/", "/"))
+        }
 
-            if (!chosen.isNullOrBlank()) {
-                return Result.success(
-                    listOf(
-                        MediaCandidate(
-                            shortcode = parsedUrl.shortcode,
-                            slideIndex = 0,
-                            mediaType = MediaType.VIDEO,
-                            downloadUrl = chosen,
-                            thumbnailUrl = thumb,
-                            caption = title,
-                            platform = Platform.YOUTUBE_SHORTS,
-                            sourceUrl = parsedUrl.canonicalUrl
-                        )
+        val chosen = if (preferDataSaver) streams.firstOrNull() else streams.lastOrNull()
+        val thumb = "https://i.ytimg.com/vi/${parsedUrl.shortcode}/hqdefault.jpg"
+        val title = matchFirst(ogDescPattern, html)?.replace("&amp;", "&")?.replace("&quot;", "\"")
+
+        if (!chosen.isNullOrBlank()) {
+            return Result.success(
+                listOf(
+                    MediaCandidate(
+                        shortcode = parsedUrl.shortcode,
+                        slideIndex = 0,
+                        mediaType = MediaType.VIDEO,
+                        downloadUrl = chosen,
+                        thumbnailUrl = thumb,
+                        caption = title,
+                        platform = Platform.YOUTUBE_SHORTS,
+                        sourceUrl = parsedUrl.canonicalUrl
                     )
                 )
-            }
-            return Result.failure(CustomThrowable(AppError.ParserOutdated))
+            )
         }
+        return Result.failure(CustomThrowable(AppError.ParserOutdated))
     }
 
     private fun extractGenericMetaHtml(parsedUrl: ParsedUrl): Result<List<MediaCandidate>> {
@@ -277,38 +389,42 @@ class MultiPlatformExtractor(
             if (!response.isSuccessful) return Result.failure(CustomThrowable(AppError.ParserOutdated))
 
             val html = response.body?.string() ?: ""
-            val ogVideo = matchFirst(ogVideoPattern, html)
-                ?: matchFirst(mp4Pattern, html)?.replace("\\/", "/")?.replace("\\u0026", "&")
-            val ogImage = matchFirst(ogImagePattern, html)?.replace("&amp;", "&")
-            val caption = matchFirst(ogDescPattern, html)?.replace("&amp;", "&")?.replace("&quot;", "\"")
-
-            val candidate = when {
-                !ogVideo.isNullOrBlank() -> MediaCandidate(
-                    shortcode = parsedUrl.shortcode,
-                    slideIndex = 0,
-                    mediaType = MediaType.VIDEO,
-                    downloadUrl = ogVideo.replace("&amp;", "&"),
-                    thumbnailUrl = ogImage,
-                    caption = caption,
-                    platform = parsedUrl.platform,
-                    sourceUrl = parsedUrl.canonicalUrl
-                )
-                !ogImage.isNullOrBlank() -> MediaCandidate(
-                    shortcode = parsedUrl.shortcode,
-                    slideIndex = 0,
-                    mediaType = MediaType.IMAGE,
-                    downloadUrl = ogImage,
-                    thumbnailUrl = ogImage,
-                    caption = caption,
-                    platform = parsedUrl.platform,
-                    sourceUrl = parsedUrl.canonicalUrl
-                )
-                else -> null
-            }
-
-            return if (candidate != null) Result.success(listOf(candidate))
-            else Result.failure(CustomThrowable(AppError.ParserOutdated))
+            return parseGenericMetaHtml(html, parsedUrl)
         }
+    }
+
+    internal fun parseGenericMetaHtml(html: String, parsedUrl: ParsedUrl): Result<List<MediaCandidate>> {
+        val ogVideo = matchFirst(ogVideoPattern, html)
+            ?: matchFirst(mp4Pattern, html)?.replace("\\/", "/")?.replace("\\u0026", "&")
+        val ogImage = matchFirst(ogImagePattern, html)?.replace("&amp;", "&")
+        val caption = matchFirst(ogDescPattern, html)?.replace("&amp;", "&")?.replace("&quot;", "\"")
+
+        val candidate = when {
+            !ogVideo.isNullOrBlank() -> MediaCandidate(
+                shortcode = parsedUrl.shortcode,
+                slideIndex = 0,
+                mediaType = MediaType.VIDEO,
+                downloadUrl = ogVideo.replace("&amp;", "&"),
+                thumbnailUrl = ogImage,
+                caption = caption,
+                platform = parsedUrl.platform,
+                sourceUrl = parsedUrl.canonicalUrl
+            )
+            !ogImage.isNullOrBlank() -> MediaCandidate(
+                shortcode = parsedUrl.shortcode,
+                slideIndex = 0,
+                mediaType = MediaType.IMAGE,
+                downloadUrl = ogImage,
+                thumbnailUrl = ogImage,
+                caption = caption,
+                platform = parsedUrl.platform,
+                sourceUrl = parsedUrl.canonicalUrl
+            )
+            else -> null
+        }
+
+        return if (candidate != null) Result.success(listOf(candidate))
+        else Result.failure(CustomThrowable(AppError.ParserOutdated))
     }
 
     private fun matchFirst(pattern: Pattern, text: String): String? {

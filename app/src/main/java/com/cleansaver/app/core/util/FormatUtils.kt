@@ -84,18 +84,28 @@ object FormatUtils {
         val count = urlRegex.findAll(trimmed).count()
         if (count > 1) return "BATCH · $count LINKS"
         return when {
+            trimmed.contains("music.youtube.com", true) -> "YT MUSIC"
             trimmed.contains("youtube.com/shorts", true) -> "YT SHORTS"
             trimmed.contains("youtube.com", true) || trimmed.contains("youtu.be", true) -> "YOUTUBE"
-            trimmed.contains("instagram.com", true) -> "INSTAGRAM"
+            trimmed.contains("instagram.com", true) || trimmed.contains("instagr.am", true) -> "INSTAGRAM"
             trimmed.contains("tiktok.com", true) -> "TIKTOK"
-            trimmed.contains("x.com", true) || trimmed.contains("twitter.com", true) -> "X / TWITTER"
+            trimmed.contains("x.com", true) || trimmed.contains("twitter.com", true) ||
+                trimmed.contains("vxtwitter.com", true) || trimmed.contains("fxtwitter.com", true) -> "X / TWITTER"
             trimmed.contains("reddit.com", true) || trimmed.contains("redd.it", true) -> "REDDIT"
             trimmed.contains("threads.net", true) || trimmed.contains("threads.com", true) -> "THREADS"
             trimmed.contains("pinterest.", true) || trimmed.contains("pin.it", true) -> "PINTEREST"
             trimmed.contains("soundcloud.com", true) -> "SOUNDCLOUD"
             trimmed.contains("twitch.tv", true) -> "TWITCH"
             trimmed.contains("vimeo.com", true) -> "VIMEO"
-            trimmed.contains("facebook.com", true) || trimmed.contains("fb.watch", true) -> "FACEBOOK"
+            trimmed.contains("facebook.com", true) || trimmed.contains("fb.watch", true) || trimmed.contains("fb.com", true) -> "FACEBOOK"
+            trimmed.contains("bsky.app", true) -> "BLUESKY"
+            trimmed.contains("snapchat.com", true) -> "SNAPCHAT"
+            trimmed.contains("linkedin.com", true) -> "LINKEDIN"
+            trimmed.contains("tumblr.com", true) -> "TUMBLR"
+            trimmed.contains("dailymotion.com", true) || trimmed.contains("dai.ly", true) -> "DAILYMOTION"
+            trimmed.contains("bilibili.com", true) || trimmed.contains("b23.tv", true) -> "BILIBILI"
+            trimmed.contains("bandcamp.com", true) -> "BANDCAMP"
+            trimmed.contains("vk.com", true) || trimmed.contains("vkvideo.ru", true) -> "VK"
             else -> "WEB LINK"
         }
     }

@@ -54,13 +54,16 @@ object AppConfig {
     // Known media hosts for smart clipboard auto-detect
     val knownMediaDomains: List<String> = listOf(
         "youtube.com", "youtu.be", "music.youtube.com",
-        "instagram.com", "tiktok.com",
-        "x.com", "twitter.com",
+        "instagram.com", "instagr.am",
+        "tiktok.com",
+        "x.com", "twitter.com", "vxtwitter.com", "fxtwitter.com",
         "reddit.com", "redd.it",
         "threads.net", "threads.com",
         "pinterest.", "pin.it",
         "soundcloud.com", "twitch.tv",
-        "vimeo.com", "facebook.com", "fb.watch",
-        "dailymotion.com", "bilibili.com", "bsky.app", "bandcamp.com"
+        "vimeo.com", "facebook.com", "fb.watch", "fb.com",
+        "bsky.app", "snapchat.com", "linkedin.com", "tumblr.com",
+        "dailymotion.com", "dai.ly", "bilibili.com", "b23.tv",
+        "bandcamp.com", "vk.com", "vkvideo.ru"
     )
 }
