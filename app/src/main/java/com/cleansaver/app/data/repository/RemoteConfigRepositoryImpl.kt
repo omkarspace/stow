@@ -70,8 +70,38 @@ class RemoteConfigRepositoryImpl(
 
     override suspend fun refreshConfig(force: Boolean): Result<Unit> = withContext(Dispatchers.IO) {
         try {
-            getActiveConfig(forceRefresh = force)
-            Result.success(Unit)
+            val prefs = dataStore.data.first()
+            val cachedJson = prefs[KEY_CONFIG_JSON]
+            val cachedEtag = prefs[KEY_CONFIG_ETAG] ?: ""
+            val cachedConfig = parseConfigOrNull(cachedJson)
+            val now = System.currentTimeMillis()
+            if (!force && cachedConfig != null) {
+                val lastSyncMs = prefs[KEY_CONFIG_LAST_SYNC] ?: 0L
+                val ttlMs = cachedConfig.configTtlHours * 3600_000L
+                if (now - lastSyncMs < ttlMs) return@withContext Result.success(Unit)
+            }
+            when (val result = remoteConfigApi.fetchConfigRaw(cachedEtag.ifBlank { null })) {
+                is ApiResult.NotModified -> {
+                    dataStore.edit { it[KEY_CONFIG_LAST_SYNC] = now }
+                    Result.success(Unit)
+                }
+                is ApiResult.Success -> {
+                    val parsed = parseConfigOrNull(result.data)
+                    if (parsed != null && parsed.schemaVersion <= AppConfig.SUPPORTED_CONFIG_SCHEMA_VERSION) {
+                        dataStore.edit { mutablePrefs ->
+                            mutablePrefs[KEY_CONFIG_JSON] = result.data
+                            mutablePrefs[KEY_CONFIG_ETAG] = result.etag ?: ""
+                            mutablePrefs[KEY_CONFIG_LAST_SYNC] = now
+                        }
+                        Result.success(Unit)
+                    } else {
+                        Result.failure(IllegalStateException("Invalid or unsupported remote parser schema"))
+                    }
+                }
+                is ApiResult.HttpError -> Result.failure(IllegalStateException("HTTP ${result.code}: ${result.message}"))
+                is ApiResult.NetworkError -> Result.failure(result.cause)
+                is ApiResult.ParseError -> Result.failure(result.cause)
+            }
         } catch (e: Exception) {
             Result.failure(e)
         }

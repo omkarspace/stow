@@ -1,6 +1,7 @@
 package com.cleansaver.app.data.remote.api
 
 import com.cleansaver.app.core.config.AppConfig
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
@@ -80,6 +81,8 @@ class HttpApiClient(
                     ?: return@withContext ApiResult.ParseError(IllegalStateException("Empty HTTP body"))
                 ApiResult.Success(data = body, etag = response.header("ETag"))
             }
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (io: IOException) {
             ApiResult.NetworkError(io)
         } catch (t: Throwable) {

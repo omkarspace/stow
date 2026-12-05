@@ -12,10 +12,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
@@ -82,6 +86,9 @@ class ShareReceiverActivity : ComponentActivity() {
             val themeMode by prefs.themeMode.collectAsState(initial = "SYSTEM")
             val amoledDark by prefs.amoledDark.collectAsState(initial = false)
             val dynamicColor by prefs.dynamicColor.collectAsState(initial = false)
+            val defaultContainer by prefs.videoContainerPreference.collectAsState(initial = "MP4")
+            val subtitleLang by prefs.subtitleLang.collectAsState(initial = "en")
+            val defaultIncognito by prefs.incognitoMode.collectAsState(initial = false)
             val systemDark = isSystemInDarkTheme()
             val darkTheme = when (themeMode) {
                 "LIGHT" -> false
@@ -95,6 +102,9 @@ class ShareReceiverActivity : ComponentActivity() {
             ) {
                 ShareReceiverSheet(
                     viewModel = viewModel,
+                    defaultVideoContainer = defaultContainer,
+                    subtitleLang = subtitleLang,
+                    defaultIncognito = defaultIncognito,
                     onDismiss = { finish() }
                 )
             }
@@ -106,6 +116,9 @@ class ShareReceiverActivity : ComponentActivity() {
 @Composable
 fun ShareReceiverSheet(
     viewModel: ShareReceiverViewModel,
+    defaultVideoContainer: String = "MP4",
+    subtitleLang: String = "en",
+    defaultIncognito: Boolean = false,
     onDismiss: () -> Unit
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -122,6 +135,9 @@ fun ShareReceiverSheet(
         val info = (state as ShareSheetUiState.FormatPickerReady).mediaInfo
         FormatPickerBottomSheet(
             mediaInfo = info,
+            defaultVideoContainer = defaultVideoContainer,
+            subtitleLang = subtitleLang,
+            defaultIncognito = defaultIncognito,
             onDownload = { format, subs, thumb, incognito ->
                 viewModel.enqueueFormat(info, format, subs, thumb, incognito)
             },
@@ -151,6 +167,7 @@ fun ShareReceiverSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .navigationBarsPadding()
                 .padding(horizontal = 24.dp, vertical = 12.dp)
         ) {
             Row(
@@ -217,30 +234,37 @@ fun ShareReceiverSheet(
                     )
                     Spacer(modifier = Modifier.height(10.dp))
 
-                    s.candidates.forEachIndexed { idx, candidate ->
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 3.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            color = StowPineElevated
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(12.dp)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 260.dp)
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        s.candidates.forEachIndexed { idx, candidate ->
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 3.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                color = StowPineElevated
                             ) {
-                                Icon(
-                                    imageVector = if (candidate.mediaType == MediaType.VIDEO) Icons.Default.Videocam else Icons.Default.Image,
-                                    contentDescription = null,
-                                    tint = StowLavender,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Text(
-                                    text = "${candidate.platform.displayName} · ${if (candidate.mediaType == MediaType.VIDEO) "Video" else "Photo"} ${if (s.candidates.size > 1) "#${idx + 1}" else ""}".trim(),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = StowInkOnDark
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(12.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (candidate.mediaType == MediaType.VIDEO) Icons.Default.Videocam else Icons.Default.Image,
+                                        contentDescription = null,
+                                        tint = StowLavender,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Text(
+                                        text = "${candidate.platform.displayName} · ${if (candidate.mediaType == MediaType.VIDEO) "Video" else "Photo"} ${if (s.candidates.size > 1) "#${idx + 1}" else ""}".trim(),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = StowInkOnDark
+                                    )
+                                }
                             }
                         }
                     }

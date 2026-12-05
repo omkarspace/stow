@@ -16,8 +16,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -83,6 +86,8 @@ fun SettingsScreen(
     viewModel: SettingsViewModel,
     libraryViewModel: LibraryViewModel,
     snackbarHostState: SnackbarHostState,
+    isVaultLocked: Boolean = false,
+    onUnlockVault: (onUnlocked: () -> Unit) -> Unit = { it() },
     onBack: (() -> Unit)? = null
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -128,11 +133,18 @@ fun SettingsScreen(
         unfocusedContainerColor = StowPineElevated
     )
 
+    LaunchedEffect(state.isUpdatingYtDlp) {
+        if (state.isUpdatingYtDlp) advancedExpanded = true
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .imePadding()
             .verticalScroll(rememberScrollState())
-            .padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 104.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         StowCanvasHeader(
@@ -540,7 +552,7 @@ fun SettingsScreen(
                 )
             }
 
-            AnimatedVisibility(visible = advancedExpanded || state.isUpdatingYtDlp || state.ytDlpUpdateMessage != null) {
+            AnimatedVisibility(visible = advancedExpanded) {
                 Column {
                     Spacer(modifier = Modifier.height(12.dp))
                     SettingsChipGroup(
@@ -641,8 +653,9 @@ fun SettingsScreen(
                                 color = if (state.updateInfo?.isUpdateAvailable == true) SuccessGreenDark else StowInkMutedOnDark,
                                 modifier = Modifier.weight(1f)
                             )
-                            if (state.updateInfo?.isUpdateAvailable == true) {
-                                TextButton(onClick = { AndroidIntentHelper.openUrl(context, state.updateInfo!!.releaseUrl) }) {
+                            val updateUrl = state.updateInfo?.takeIf { it.isUpdateAvailable }?.releaseUrl
+                            if (!updateUrl.isNullOrBlank()) {
+                                TextButton(onClick = { AndroidIntentHelper.openUrl(context, updateUrl) }) {
                                     Text("GET", color = StowLavender, style = MaterialTheme.typography.labelSmall)
                                 }
                             }
@@ -693,9 +706,12 @@ fun SettingsScreen(
                                 Text("IMPORT", color = StowInkOnDark, style = MaterialTheme.typography.labelSmall)
                             }
                             TextButton(onClick = {
-                                viewModel.buildSettingsBackupPayload { settingsPayload ->
-                                    LibraryBackupManager.shareFullBackupJson(context, settingsPayload, libraryState.items)
+                                val runExport = {
+                                    viewModel.buildSettingsBackupPayload { settingsPayload ->
+                                        LibraryBackupManager.shareFullBackupJson(context, settingsPayload, libraryState.allItems)
+                                    }
                                 }
+                                if (isVaultLocked) onUnlockVault(runExport) else runExport()
                             }) {
                                 Icon(Icons.Default.FileDownload, contentDescription = null, tint = StowLavender, modifier = Modifier.size(15.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
@@ -733,7 +749,13 @@ fun SettingsScreen(
                             Text("Clear library history", style = MaterialTheme.typography.titleMedium, color = StowInkOnDark)
                             Text("Gallery files stay intact", style = MaterialTheme.typography.bodySmall, color = StowInkMutedOnDark)
                         }
-                        TextButton(onClick = { showClearConfirm = true }) {
+                        TextButton(onClick = {
+                            if (isVaultLocked) {
+                                onUnlockVault { showClearConfirm = true }
+                            } else {
+                                showClearConfirm = true
+                            }
+                        }) {
                             Text("CLEAR", color = ErrorRedDark, style = MaterialTheme.typography.labelSmall)
                         }
                     }

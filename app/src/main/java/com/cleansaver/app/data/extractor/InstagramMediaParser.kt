@@ -122,8 +122,19 @@ object InstagramMediaParser {
     ): List<MediaCandidate> {
         if (html.isBlank()) return emptyList()
 
-        // Normalize common JS-escaped JSON inside <script> tags (order matters: double-escaped BEFORE single-escaped!)
-        val normalized = html
+        // Preserve escaped quotes inside captions (\\\" -> \") while unescaping structural JS quotes (\" -> ")
+        val innerQuoteToken = "\uE001"
+        val singleUnescaped = html
+            .replace("\\\\\\\"", innerQuoteToken)
+            .replace("\\\"", "\"")
+            .replace(innerQuoteToken, "\\\"")
+            .replace("\\\\/", "/")
+            .replace("\\/", "/")
+            .replace("\\\\u0026", "&")
+            .replace("\\u0026", "&")
+
+        // Also keep double-escaped normalization fallback for doubly-encoded script blobs
+        val doubleUnescaped = html
             .replace("\\\\\"", "\"")
             .replace("\\\"", "\"")
             .replace("\\\\/", "/")
@@ -138,7 +149,7 @@ object InstagramMediaParser {
             "\"carousel_media\":"
         )
 
-        val candidateSources = listOf(html, normalized)
+        val candidateSources = listOf(html, singleUnescaped, doubleUnescaped)
         for (source in candidateSources) {
             for (anchor in anchors) {
                 var searchFrom = 0

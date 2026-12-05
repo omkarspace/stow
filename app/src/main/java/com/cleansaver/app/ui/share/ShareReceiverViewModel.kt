@@ -28,7 +28,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.takeWhile
+import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.launch
 
 class ShareReceiverViewModel(
@@ -43,8 +43,11 @@ class ShareReceiverViewModel(
 
     private val _uiState = MutableStateFlow<ShareSheetUiState>(ShareSheetUiState.Idle)
     val uiState: StateFlow<ShareSheetUiState> = _uiState.asStateFlow()
+    private var handledShare = false
 
     fun handleSharedContent(sharedText: String?) {
+        if (handledShare) return
+        handledShare = true
         val url = sharedText?.let { FormatUtils.extractUrls(it).firstOrNull() }
         if (url.isNullOrBlank()) {
             _uiState.value = ShareSheetUiState.Error(AppError.InvalidUrl)
@@ -112,9 +115,13 @@ class ShareReceiverViewModel(
             if (ytResult.isSuccess) {
                 val info = ytResult.getOrThrow()
                 if (instantSave) {
-                    val qualityPref = userPrefsRepository.qualityPreference.first()
-                    val best = YtDlpEngine.pickPreferredFormat(info, qualityPref)
-                    downloadQueueManager.enqueue(mediaInfo = info, format = best)
+                    val prefs = userPrefsRepository.getDownloadPrefsSnapshot()
+                    val best = if (prefs.videoContainer.equals("MKV", ignoreCase = true) && info.mkvVideoFormats.isNotEmpty()) {
+                        info.mkvVideoFormats.first()
+                    } else {
+                        YtDlpEngine.pickPreferredFormat(info, prefs.qualityPreference)
+                    }
+                    downloadQueueManager.enqueue(mediaInfo = info, format = best, incognito = prefs.incognitoMode)
                     _uiState.value = ShareSheetUiState.Enqueued(info.title)
                 } else {
                     _uiState.value = ShareSheetUiState.FormatPickerReady(info)
@@ -179,9 +186,13 @@ class ShareReceiverViewModel(
             val initialMap = candidates.associate { it.slideIndex to (DownloadProgress.Queued as DownloadProgress) }
             _uiState.value = ShareSheetUiState.Downloading(initialMap)
 
-            var finished = false
             downloadMediaUseCase(candidates)
-                .takeWhile { !finished }
+                .transformWhile { currentMap ->
+                    emit(currentMap)
+                    currentMap.isEmpty() || currentMap.values.any {
+                        it is DownloadProgress.Queued || it is DownloadProgress.Running
+                    }
+                }
                 .collect { currentMap ->
                     val allCompleted = currentMap.isNotEmpty() && currentMap.values.all { it is DownloadProgress.Completed }
                     val firstFailure = currentMap.values.filterIsInstance<DownloadProgress.Failed>().firstOrNull()
@@ -189,11 +200,9 @@ class ShareReceiverViewModel(
 
                     when {
                         allCompleted -> {
-                            finished = true
                             _uiState.value = ShareSheetUiState.Completed(currentMap.size)
                         }
                         !anyRunning && firstFailure != null -> {
-                            finished = true
                             _uiState.value = ShareSheetUiState.Error(firstFailure.error)
                         }
                         else -> {

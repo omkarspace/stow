@@ -251,15 +251,21 @@ class ValidateUrlUseCase {
             )
         }
 
-        // 8. YouTube Shorts
+        // 8. YouTube Shorts / youtu.be
         val ytMatcher = youtubeShortsPattern.matcher(rawUrl)
         if (ytMatcher.matches()) {
+            val isShortUrl = ytMatcher.group(1) != null
             val videoId = ytMatcher.group(1) ?: ytMatcher.group(2)
                 ?: return Result.failure(CustomThrowable(AppError.InvalidUrl))
+            val canonical = if (isShortUrl) {
+                "https://www.youtube.com/shorts/$videoId"
+            } else {
+                "https://www.youtube.com/watch?v=$videoId"
+            }
             return Result.success(
                 ParsedUrl(
                     rawUrl = rawUrl,
-                    canonicalUrl = "https://www.youtube.com/shorts/$videoId",
+                    canonicalUrl = canonical,
                     shortcode = videoId,
                     kind = UrlKind.REEL,
                     platform = Platform.YOUTUBE_SHORTS

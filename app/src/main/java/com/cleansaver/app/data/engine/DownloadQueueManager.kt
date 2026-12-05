@@ -8,6 +8,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import androidx.core.content.ContextCompat
 import com.cleansaver.app.core.error.AppErrorMapper
 import com.cleansaver.app.data.local.DownloadedMediaDao
 import com.cleansaver.app.data.local.DownloadedMediaEntity
@@ -23,9 +24,13 @@ import com.cleansaver.app.domain.repository.UserPrefsRepository
 import com.cleansaver.app.service.StowDownloadService
 import com.cleansaver.app.util.ExtractionLogger
 import com.cleansaver.app.util.NotificationHelper
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -39,6 +44,7 @@ import kotlinx.serialization.json.Json
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 
 enum class QueueTaskStatus {
     QUEUED,
@@ -83,10 +89,15 @@ class DownloadQueueManager(
     private val downloadedMediaDao: DownloadedMediaDao? = null
 ) {
     private val dispatchMutex = Mutex()
+    private val dbMutex = Mutex()
     private val runningTaskIds = mutableSetOf<String>()
+    private val activeWorkerJobs = ConcurrentHashMap<String, Job>()
+    private val taskRunTokens = ConcurrentHashMap<String, Long>()
+    private val runTokenCounter = AtomicLong(0L)
     private val pausedTaskIds = ConcurrentHashMap.newKeySet<String>()
     private val resumePartTaskIds = ConcurrentHashMap.newKeySet<String>()
     private val autoRetryCounts = ConcurrentHashMap<String, Int>()
+    private val permanentlyFailedNetTaskIds = ConcurrentHashMap.newKeySet<String>()
 
     @Volatile
     private var maxConcurrency = 2
@@ -125,7 +136,7 @@ class DownloadQueueManager(
                 }
             })
 
-            // 2. Auto-resume transient NoInternet failures when any internet reconnects
+            // 2. Auto-resume transient NoInternet failures when any internet reconnects (stop after MAX_TRANSIENT_RETRIES)
             val netRequest = NetworkRequest.Builder()
                 .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
                 .build()
@@ -133,6 +144,7 @@ class DownloadQueueManager(
                 override fun onAvailable(network: Network) {
                     val transientFailed = _tasks.value.filter {
                         it.status == QueueTaskStatus.FAILED &&
+                            it.id !in permanentlyFailedNetTaskIds &&
                             it.errorMessage?.contains("internet", ignoreCase = true) == true
                     }
                     transientFailed.forEach { resume(it.id, allowForegroundStart = false) }
@@ -151,7 +163,12 @@ class DownloadQueueManager(
                     }
                 }
             }
-            context.registerReceiver(receiver, IntentFilter(Intent.ACTION_POWER_CONNECTED))
+            ContextCompat.registerReceiver(
+                context,
+                receiver,
+                IntentFilter(Intent.ACTION_POWER_CONNECTED),
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
         } catch (_: Exception) {}
     }
 
@@ -176,6 +193,9 @@ class DownloadQueueManager(
                         } else {
                             row.errorMessage
                         }
+                        val restoredCandidate = row.directCandidateJson?.let { raw ->
+                            runCatching { json.decodeFromString<MediaCandidate>(raw) }.getOrNull()
+                        }
                         QueueTask(
                             id = row.id,
                             mediaInfo = info,
@@ -188,7 +208,10 @@ class DownloadQueueManager(
                             savedUri = row.savedUri,
                             savedFileName = row.savedFileName,
                             errorMessage = err,
-                            createdAtMs = row.createdAtMs
+                            createdAtMs = row.createdAtMs,
+                            directCandidate = restoredCandidate,
+                            groupId = row.groupId,
+                            groupTitle = row.groupTitle
                         )
                     } catch (_: Exception) {
                         null
@@ -206,25 +229,48 @@ class DownloadQueueManager(
 
     private fun persistTask(task: QueueTask) {
         applicationScope.launch(Dispatchers.IO) {
-            try {
-                queueTaskDao.upsert(
-                    QueueTaskEntity(
-                        id = task.id,
-                        mediaInfoJson = json.encodeToString(task.mediaInfo),
-                        formatJson = json.encodeToString(task.format),
-                        embedSubtitles = task.embedSubtitles,
-                        embedThumbnail = task.embedThumbnail,
-                        incognito = task.incognito,
-                        status = task.status.name,
-                        percent = task.percent,
-                        savedUri = task.savedUri,
-                        savedFileName = task.savedFileName,
-                        errorMessage = task.errorMessage,
-                        createdAtMs = task.createdAtMs
+            dbMutex.withLock {
+                try {
+                    // Never resurrect a task that was already removed from the in-memory queue
+                    if (_tasks.value.none { it.id == task.id }) return@withLock
+                    queueTaskDao.upsert(
+                        QueueTaskEntity(
+                            id = task.id,
+                            mediaInfoJson = json.encodeToString(task.mediaInfo),
+                            formatJson = json.encodeToString(task.format),
+                            embedSubtitles = task.embedSubtitles,
+                            embedThumbnail = task.embedThumbnail,
+                            incognito = task.incognito,
+                            status = task.status.name,
+                            percent = task.percent,
+                            savedUri = task.savedUri,
+                            savedFileName = task.savedFileName,
+                            errorMessage = task.errorMessage,
+                            createdAtMs = task.createdAtMs,
+                            directCandidateJson = task.directCandidate?.let { json.encodeToString(it) },
+                            groupId = task.groupId,
+                            groupTitle = task.groupTitle
+                        )
                     )
-                )
-            } catch (_: Exception) {}
+                } catch (_: Exception) {}
+            }
         }
+    }
+
+    /**
+     * Returns task IDs whose temp/partial directories must NOT be deleted when the user clears cache.
+     */
+    fun getProtectedCacheTaskIds(): Set<String> {
+        return _tasks.value
+            .filter {
+                it.status == QueueTaskStatus.DOWNLOADING ||
+                    it.status == QueueTaskStatus.PAUSED ||
+                    it.status == QueueTaskStatus.QUEUED ||
+                    it.status == QueueTaskStatus.WAITING_WIFI ||
+                    it.status == QueueTaskStatus.WAITING_CHARGING
+            }
+            .map { it.id }
+            .toSet()
     }
 
     fun enqueue(
@@ -250,6 +296,39 @@ class DownloadQueueManager(
         StowDownloadService.start(context)
         dispatchQueuedTasks()
         return task
+    }
+
+    /**
+     * Batch-enqueues multiple items (e.g. a playlist) with a single service start and single dispatch pass.
+     */
+    fun enqueueBatch(
+        items: List<StowMediaInfo>,
+        format: StowFormatOption,
+        embedSubtitles: Boolean = false,
+        embedThumbnail: Boolean = format.isAudio,
+        incognito: Boolean = false,
+        groupId: String? = null,
+        groupTitle: String? = null
+    ): List<QueueTask> {
+        if (items.isEmpty()) return emptyList()
+        val now = System.currentTimeMillis()
+        val created = items.mapIndexed { idx, info ->
+            QueueTask(
+                mediaInfo = info,
+                format = format,
+                embedSubtitles = embedSubtitles,
+                embedThumbnail = embedThumbnail,
+                incognito = incognito,
+                createdAtMs = now + idx,
+                groupId = groupId,
+                groupTitle = groupTitle
+            )
+        }
+        _tasks.update { created.reversed() + it }
+        created.forEach { persistTask(it) }
+        StowDownloadService.start(context)
+        dispatchQueuedTasks()
+        return created
     }
 
     /**
@@ -324,7 +403,9 @@ class DownloadQueueManager(
     }
 
     private fun launchDownloadWorker(task: QueueTask) {
-        applicationScope.launch(Dispatchers.IO) {
+        val runToken = runTokenCounter.incrementAndGet()
+        taskRunTokens[task.id] = runToken
+        val job = applicationScope.launch(Dispatchers.IO) {
             try {
                 val current = _tasks.value.find { it.id == task.id }
                 if (current == null || current.status == QueueTaskStatus.CANCELLED || current.status == QueueTaskStatus.PAUSED) {
@@ -353,14 +434,18 @@ class DownloadQueueManager(
                         embedThumbnail = task.embedThumbnail,
                         incognito = task.incognito,
                         resumeExisting = resumeExisting,
-                        shouldPreserveTempDir = { task.id in pausedTaskIds }
+                        shouldPreserveTempDir = {
+                            task.id in pausedTaskIds ||
+                                task.id in resumePartTaskIds ||
+                                taskRunTokens[task.id] != runToken
+                        }
                     ) { pct, speed, eta, phase ->
                         val now = System.currentTimeMillis()
                         val prev = lastUiUpdateMs[task.id] ?: 0L
                         if (pct >= 100 || phase.isNotBlank() || now - prev >= 250L) {
                             lastUiUpdateMs[task.id] = now
                             updateTask(task.id, persist = false) {
-                                if (it.status == QueueTaskStatus.CANCELLED || it.status == QueueTaskStatus.PAUSED) it
+                                if (it.status == QueueTaskStatus.CANCELLED || it.status == QueueTaskStatus.PAUSED || taskRunTokens[task.id] != runToken) it
                                 else it.copy(percent = pct, speed = speed, etaSec = eta, phase = phase)
                             }
                         }
@@ -368,13 +453,21 @@ class DownloadQueueManager(
                 }
 
                 lastUiUpdateMs.remove(task.id)
+                // If this worker was superseded by a rapid pause/resume or cancelled/paused, exit cleanly without overwriting status
                 val latest = _tasks.value.find { it.id == task.id }
-                if (latest?.status == QueueTaskStatus.CANCELLED || latest?.status == QueueTaskStatus.PAUSED || task.id in pausedTaskIds) {
+                if (latest == null ||
+                    taskRunTokens[task.id] != runToken ||
+                    latest.status == QueueTaskStatus.CANCELLED ||
+                    latest.status == QueueTaskStatus.PAUSED ||
+                    latest.status == QueueTaskStatus.QUEUED ||
+                    task.id in pausedTaskIds
+                ) {
                     return@launch
                 }
 
                 if (result.isSuccess) {
                     autoRetryCounts.remove(task.id)
+                    permanentlyFailedNetTaskIds.remove(task.id)
                     val entity = result.getOrThrow()
                     updateTask(task.id, persist = true) {
                         it.copy(
@@ -427,11 +520,12 @@ class DownloadQueueManager(
                                 applicationScope.launch(Dispatchers.IO) {
                                     delay(backoffSec * 1000L)
                                     val stillFailed = _tasks.value.find { it.id == task.id }?.status == QueueTaskStatus.FAILED
-                                    if (stillFailed) {
+                                    if (stillFailed && task.id !in permanentlyFailedNetTaskIds) {
                                         resume(task.id, allowForegroundStart = false)
                                     }
                                 }
                             } else {
+                                permanentlyFailedNetTaskIds.add(task.id)
                                 updateTask(task.id, persist = true) {
                                     it.copy(
                                         status = QueueTaskStatus.FAILED,
@@ -458,14 +552,19 @@ class DownloadQueueManager(
                         }
                     }
                 }
+            } catch (_: CancellationException) {
+                // Expected when pause/cancel/remove aborts a direct-HTTP worker
+                NotificationHelper.cancelTaskProgress(context, task.id)
             } finally {
                 lastUiUpdateMs.remove(task.id)
+                activeWorkerJobs.remove(task.id)
                 dispatchMutex.withLock {
                     runningTaskIds.remove(task.id)
                 }
                 dispatchQueuedTasks()
             }
         }
+        activeWorkerJobs[task.id] = job
     }
 
     private suspend fun downloadDirectCandidate(
@@ -487,6 +586,7 @@ class DownloadQueueManager(
             options = SaveOptions(
                 wifiOnly = prefs.wifiOnly,
                 fileNamingPattern = prefs.namingPattern,
+                filenameTemplate = prefs.filenameTemplate,
                 albumName = resolvedAlbum,
                 customOutputTreeUri = prefs.customOutputTreeUri
             )
@@ -503,6 +603,7 @@ class DownloadQueueManager(
                 speed = ""
             )
         }
+        currentCoroutineContext().ensureActive()
         if (res.isFailure) return Result.failure(res.exceptionOrNull() ?: IllegalStateException("Slide download failed"))
         val saved = res.getOrThrow()
         val entity = DownloadedMediaEntity(
@@ -520,8 +621,12 @@ class DownloadQueueManager(
             creatorHandle = candidate.creatorHandle.orEmpty(),
             platform = candidate.platform.name
         )
+        val latestStatus = _tasks.value.find { it.id == task.id }?.status
+        if (latestStatus == null || latestStatus == QueueTaskStatus.CANCELLED || latestStatus == QueueTaskStatus.PAUSED) {
+            throw CancellationException("Task cancelled or paused")
+        }
         if (!task.incognito && !prefs.incognitoMode) {
-            downloadedMediaDao?.upsert(entity)
+            downloadedMediaDao?.upsertPreservingMeta(entity)
         }
         val mime = when (candidate.mediaType) {
             MediaType.VIDEO -> "video/*"
@@ -538,6 +643,7 @@ class DownloadQueueManager(
      */
     fun pause(taskId: String) {
         pausedTaskIds.add(taskId)
+        taskRunTokens[taskId] = runTokenCounter.incrementAndGet()
         updateTask(taskId, persist = true) {
             it.copy(
                 status = QueueTaskStatus.PAUSED,
@@ -546,7 +652,10 @@ class DownloadQueueManager(
                 errorMessage = "Paused at ${it.percent}% — tap Resume to continue"
             )
         }
-        ytDlpEngine.cancel(taskId)
+        activeWorkerJobs[taskId]?.cancel()
+        applicationScope.launch(Dispatchers.IO) {
+            ytDlpEngine.cancel(taskId)
+        }
     }
 
     /**
@@ -556,6 +665,7 @@ class DownloadQueueManager(
         val existing = _tasks.value.find { it.id == taskId } ?: return
         if (existing.status == QueueTaskStatus.QUEUED || existing.status == QueueTaskStatus.DOWNLOADING) return
         pausedTaskIds.remove(taskId)
+        permanentlyFailedNetTaskIds.remove(taskId)
         resumePartTaskIds.add(taskId)
         updateTask(taskId, persist = true) {
             it.copy(
@@ -575,9 +685,14 @@ class DownloadQueueManager(
         pausedTaskIds.remove(taskId)
         resumePartTaskIds.remove(taskId)
         autoRetryCounts.remove(taskId)
+        permanentlyFailedNetTaskIds.remove(taskId)
+        taskRunTokens[taskId] = runTokenCounter.incrementAndGet()
         updateTask(taskId, persist = true) { it.copy(status = QueueTaskStatus.CANCELLED, speed = "", phase = "") }
-        ytDlpEngine.cancel(taskId)
-        try { File(context.cacheDir, "stow_dl_$taskId").deleteRecursively() } catch (_: Exception) {}
+        activeWorkerJobs[taskId]?.cancel()
+        applicationScope.launch(Dispatchers.IO) {
+            ytDlpEngine.cancel(taskId)
+            try { File(context.cacheDir, "stow_dl_$taskId").deleteRecursively() } catch (_: Exception) {}
+        }
     }
 
     fun pauseAll() {
@@ -592,6 +707,7 @@ class DownloadQueueManager(
         if (existing.status == QueueTaskStatus.QUEUED || existing.status == QueueTaskStatus.DOWNLOADING) return
         pausedTaskIds.remove(taskId)
         autoRetryCounts.remove(taskId)
+        permanentlyFailedNetTaskIds.remove(taskId)
         val keepPart = existing.status == QueueTaskStatus.PAUSED
         if (keepPart) resumePartTaskIds.add(taskId) else resumePartTaskIds.remove(taskId)
         val reset = existing.copy(
@@ -626,11 +742,16 @@ class DownloadQueueManager(
         pausedTaskIds.remove(taskId)
         resumePartTaskIds.remove(taskId)
         autoRetryCounts.remove(taskId)
-        ytDlpEngine.cancel(taskId)
-        try { File(context.cacheDir, "stow_dl_$taskId").deleteRecursively() } catch (_: Exception) {}
+        permanentlyFailedNetTaskIds.remove(taskId)
+        taskRunTokens[taskId] = runTokenCounter.incrementAndGet()
+        activeWorkerJobs[taskId]?.cancel()
         _tasks.update { list -> list.filterNot { it.id == taskId } }
         applicationScope.launch(Dispatchers.IO) {
-            try { queueTaskDao.deleteById(taskId) } catch (_: Exception) {}
+            ytDlpEngine.cancel(taskId)
+            try { File(context.cacheDir, "stow_dl_$taskId").deleteRecursively() } catch (_: Exception) {}
+            dbMutex.withLock {
+                try { queueTaskDao.deleteById(taskId) } catch (_: Exception) {}
+            }
         }
     }
 
@@ -645,7 +766,9 @@ class DownloadQueueManager(
             }
         }
         applicationScope.launch(Dispatchers.IO) {
-            try { queueTaskDao.clearFinished() } catch (_: Exception) {}
+            dbMutex.withLock {
+                try { queueTaskDao.clearFinished() } catch (_: Exception) {}
+            }
         }
     }
 

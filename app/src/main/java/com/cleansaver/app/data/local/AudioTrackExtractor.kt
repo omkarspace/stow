@@ -113,22 +113,34 @@ object AudioTrackExtractor {
         muxerTrackIndex: Int,
         format: MediaFormat
     ) {
-        val bufferSize = if (format.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) {
-            format.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE).coerceAtLeast(65536)
+        var bufferSize = if (format.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) {
+            format.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE).coerceAtLeast(256 * 1024)
         } else {
-            256 * 1024
+            1024 * 1024
         }
-        val byteBuffer = ByteBuffer.allocate(bufferSize)
+        var byteBuffer = ByteBuffer.allocate(bufferSize)
         val bufferInfo = MediaCodec.BufferInfo()
         while (true) {
             bufferInfo.offset = 0
-            bufferInfo.size = extractor.readSampleData(byteBuffer, 0)
-            if (bufferInfo.size < 0) {
+            val sampleSize = try {
+                extractor.readSampleData(byteBuffer, 0)
+            } catch (_: IllegalArgumentException) {
+                if (bufferSize >= 4 * 1024 * 1024) throw IllegalStateException("Frame exceeds 4MB buffer limit")
+                bufferSize *= 2
+                byteBuffer = ByteBuffer.allocate(bufferSize)
+                extractor.readSampleData(byteBuffer, 0)
+            }
+            if (sampleSize < 0) {
                 bufferInfo.size = 0
                 break
             }
+            bufferInfo.size = sampleSize
             bufferInfo.presentationTimeUs = extractor.sampleTime
-            bufferInfo.flags = extractor.sampleFlags
+            bufferInfo.flags = if ((extractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC) != 0) {
+                MediaCodec.BUFFER_FLAG_KEY_FRAME
+            } else {
+                0
+            }
             muxer.writeSampleData(muxerTrackIndex, byteBuffer, bufferInfo)
             extractor.advance()
         }

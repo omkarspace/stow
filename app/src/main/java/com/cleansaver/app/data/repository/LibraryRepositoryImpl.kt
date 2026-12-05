@@ -4,6 +4,7 @@ import android.app.RecoverableSecurityException
 import android.content.Context
 import android.net.Uri
 import android.os.Build
+import android.provider.DocumentsContract
 import android.provider.MediaStore
 import com.cleansaver.app.data.local.DownloadedMediaDao
 import com.cleansaver.app.data.local.DownloadedMediaEntity
@@ -27,19 +28,34 @@ class LibraryRepositoryImpl(
         return downloadedMediaDao.observeByType(type)
     }
 
+    private fun deleteUriSafely(uriString: String) {
+        if (uriString.isBlank()) return
+        val uri = Uri.parse(uriString)
+        try {
+            if (DocumentsContract.isDocumentUri(context, uri)) {
+                DocumentsContract.deleteDocument(context.contentResolver, uri)
+            } else {
+                context.contentResolver.delete(uri, null, null)
+            }
+        } catch (sec: SecurityException) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && sec is RecoverableSecurityException) {
+                com.cleansaver.app.util.ExtractionLogger.log("LIBRARY", "MediaStore file owned by prior install; removed from Stow index")
+            }
+        } catch (_: Exception) {}
+    }
+
+    private fun uriExists(uriString: String): Boolean {
+        if (uriString.isBlank()) return false
+        return try {
+            context.contentResolver.openAssetFileDescriptor(Uri.parse(uriString), "r")?.use { true } ?: false
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     override suspend fun deleteMedia(id: Long, mediaStoreUri: String): Result<Unit> = withContext(Dispatchers.IO) {
         try {
-            if (mediaStoreUri.isNotBlank()) {
-                try {
-                    context.contentResolver.delete(Uri.parse(mediaStoreUri), null, null)
-                } catch (sec: SecurityException) {
-                    // On Android 10+, files created before a reinstall require system confirmation;
-                    // keep DB cleanup non-fatal while logging the security exception.
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && sec is RecoverableSecurityException) {
-                        com.cleansaver.app.util.ExtractionLogger.log("LIBRARY", "MediaStore file owned by prior install; removed from Stow index")
-                    }
-                } catch (_: Exception) {}
-            }
+            deleteUriSafely(mediaStoreUri)
             downloadedMediaDao.deleteById(id)
             Result.success(Unit)
         } catch (e: Exception) {
@@ -49,13 +65,7 @@ class LibraryRepositoryImpl(
 
     override suspend fun deleteMultiple(items: List<DownloadedMediaEntity>): Result<Unit> = withContext(Dispatchers.IO) {
         try {
-            items.forEach { item ->
-                if (item.mediaStoreUri.isNotBlank()) {
-                    try {
-                        context.contentResolver.delete(Uri.parse(item.mediaStoreUri), null, null)
-                    } catch (_: Exception) {}
-                }
-            }
+            items.forEach { item -> deleteUriSafely(item.mediaStoreUri) }
             downloadedMediaDao.deleteByIds(items.map { it.id })
             Result.success(Unit)
         } catch (e: Exception) {
@@ -88,13 +98,7 @@ class LibraryRepositoryImpl(
             val toDeleteIds = mutableListOf<Long>()
             for (item in allItems) {
                 if (item.mediaStoreUri.isBlank() || item.sourceUrl.isNotBlank()) continue
-                val exists = try {
-                    context.contentResolver.openAssetFileDescriptor(Uri.parse(item.mediaStoreUri), "r")?.use { }
-                    true
-                } catch (_: Exception) {
-                    false
-                }
-                if (!exists) {
+                if (!uriExists(item.mediaStoreUri)) {
                     toDeleteIds.add(item.id)
                 }
             }
@@ -109,17 +113,7 @@ class LibraryRepositoryImpl(
         try {
             val allItems = downloadedMediaDao.observeAll().first()
             for (item in allItems) {
-                if (item.mediaStoreUri.isBlank()) {
-                    missing.add(item.id)
-                    continue
-                }
-                val exists = try {
-                    context.contentResolver.openAssetFileDescriptor(Uri.parse(item.mediaStoreUri), "r")?.use { }
-                    true
-                } catch (_: Exception) {
-                    false
-                }
-                if (!exists) {
+                if (!uriExists(item.mediaStoreUri)) {
                     missing.add(item.id)
                 }
             }
@@ -131,7 +125,8 @@ class LibraryRepositoryImpl(
         try {
             var restoredCount = 0
             for (entry in entries) {
-                val existing = downloadedMediaDao.findExisting(entry.shortcode, 0)
+                val resolvedType = entry.mediaType.ifBlank { "VIDEO" }
+                val existing = downloadedMediaDao.findExistingByType(entry.shortcode, entry.slideIndex, resolvedType)
                 if (existing != null) {
                     if (entry.isFavorite) downloadedMediaDao.setFavorite(existing.id, true)
                     if (entry.tag.isNotBlank()) downloadedMediaDao.setTag(existing.id, entry.tag)
@@ -140,14 +135,15 @@ class LibraryRepositoryImpl(
                     downloadedMediaDao.upsert(
                         DownloadedMediaEntity(
                             shortcode = entry.shortcode,
-                            slideIndex = 0,
-                            mediaType = entry.mediaType.ifBlank { "VIDEO" },
+                            slideIndex = entry.slideIndex,
+                            mediaType = resolvedType,
                             mediaStoreUri = "",
                             fileName = entry.fileName,
-                            fileSizeBytes = 0L,
+                            fileSizeBytes = entry.fileSizeBytes,
                             sourceUrl = entry.sourceUrl,
                             createdAtMs = entry.createdAtMs,
                             title = entry.title.ifBlank { entry.fileName },
+                            durationSec = entry.durationSec,
                             caption = entry.caption,
                             creatorHandle = entry.creatorHandle,
                             platform = entry.platform.ifBlank { "WEB" },

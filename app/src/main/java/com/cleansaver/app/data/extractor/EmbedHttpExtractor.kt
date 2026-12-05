@@ -9,9 +9,11 @@ import com.cleansaver.app.domain.model.ParsedUrl
 import com.cleansaver.app.domain.model.Platform
 import com.cleansaver.app.domain.model.UrlKind
 import com.cleansaver.app.util.ExtractionLogger
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.CookieJar
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
@@ -94,11 +96,15 @@ class EmbedHttpExtractor(
             }
             val targetUrl = baseTemplate.replace("{shortcode}", parsedUrl.shortcode)
 
+            val isInstagramHost = targetUrl.toHttpUrlOrNull()?.host?.let { h ->
+                h.equals("instagram.com", ignoreCase = true) || h.endsWith(".instagram.com", ignoreCase = true)
+            } == true
+
             // 2. For Carousels & Posts when user has local Instagram cookies, query the authenticated
             // JSON API first so multi-slide photo+video carousels return 100% of slides in full HD.
             if (parsedUrl.kind == UrlKind.POST &&
                 cookiePair != null &&
-                targetUrl.contains("instagram.com", ignoreCase = true)
+                isInstagramHost
             ) {
                 val apiCandidates = fetchAuthenticatedPostCarousel(client, parsedUrl, userAgent, cookiePair)
                 if (apiCandidates.isNotEmpty()) {
@@ -115,7 +121,7 @@ class EmbedHttpExtractor(
                 .header("Accept-Language", "en-US,en;q=0.9")
                 .header("Sec-Fetch-Dest", "document")
                 .header("Sec-Fetch-Mode", "navigate")
-            if (cookiePair != null && targetUrl.contains("instagram.com", ignoreCase = true)) {
+            if (cookiePair != null && isInstagramHost) {
                 requestBuilder.header("Cookie", cookiePair.first)
             }
 
@@ -149,6 +155,8 @@ class EmbedHttpExtractor(
                     Result.failure(CustomThrowable(AppError.ParserOutdated))
                 }
             }
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (e: UnknownHostException) {
             ExtractionLogger.log("HTTP_EMBED", "Offline: ${e.message}")
             Result.failure(CustomThrowable(AppError.NoInternet))
@@ -262,7 +270,7 @@ class EmbedHttpExtractor(
 
         val imageUrls = LinkedHashSet<String>()
         strategyConfig.imageRegex?.takeIf { it.isNotBlank() }?.let { regexStr ->
-            extractMatches(Pattern.compile(regexStr), body, imageUrls)
+            runCatching { extractMatches(Pattern.compile(regexStr), body, imageUrls) }
         }
         extractMatches(displayUrlFallbackPattern, body, imageUrls)
         extractMatches(imageVersionsUrlPattern, body, imageUrls)
@@ -274,7 +282,7 @@ class EmbedHttpExtractor(
 
         val videoUrls = LinkedHashSet<String>()
         strategyConfig.videoRegex?.takeIf { it.isNotBlank() }?.let { regexStr ->
-            extractMatches(Pattern.compile(regexStr), body, videoUrls)
+            runCatching { extractMatches(Pattern.compile(regexStr), body, videoUrls) }
         }
         extractMatches(videoUrlFallbackPattern, body, videoUrls)
         extractMatches(videoVersionsUrlPattern, body, videoUrls)

@@ -2,6 +2,7 @@ package com.cleansaver.app.data.repository
 
 import android.content.Context
 import android.net.Uri
+import com.cleansaver.app.data.engine.YtDlpEngine
 import com.cleansaver.app.data.extractor.MediaExtractorChain
 import com.cleansaver.app.data.local.DownloadedMediaDao
 import com.cleansaver.app.data.local.DownloadedMediaEntity
@@ -41,6 +42,7 @@ class MediaRepositoryImpl(
 
     override suspend fun extractMedia(parsedUrl: ParsedUrl): Result<List<MediaCandidate>> {
         val resolvedUrl = if (parsedUrl.rawUrl.contains("/share/", ignoreCase = true) ||
+            parsedUrl.rawUrl.contains("/s/", ignoreCase = true) ||
             parsedUrl.rawUrl.contains("pin.it/", ignoreCase = true) ||
             parsedUrl.rawUrl.contains("vm.tiktok.com/", ignoreCase = true) ||
             parsedUrl.rawUrl.contains("vt.tiktok.com/", ignoreCase = true)
@@ -75,8 +77,7 @@ class MediaRepositoryImpl(
     override suspend fun isMediaAlreadyDownloaded(shortcode: String, slideIndex: Int): Boolean = withContext(Dispatchers.IO) {
         val existing = downloadedMediaDao.findExisting(shortcode, slideIndex) ?: return@withContext false
         try {
-            context.contentResolver.openAssetFileDescriptor(Uri.parse(existing.mediaStoreUri), "r")?.use { }
-            true
+            context.contentResolver.openAssetFileDescriptor(Uri.parse(existing.mediaStoreUri), "r")?.use { true } ?: false
         } catch (_: Exception) {
             false
         }
@@ -87,15 +88,28 @@ class MediaRepositoryImpl(
         val progressState = MutableStateFlow(initialMap)
 
         applicationScope.launch(Dispatchers.IO) {
-            val saveOptions = SaveOptions(
-                wifiOnly = userPrefsRepository.wifiOnlyDownloads.first(),
-                fileNamingPattern = userPrefsRepository.fileNamingPattern.first(),
-                albumName = userPrefsRepository.customAlbumName.first()
-            )
+            val prefs = userPrefsRepository.getDownloadPrefsSnapshot()
             val currentMap = initialMap.toMutableMap()
 
             for (candidate in candidates) {
                 val key = candidate.slideIndex
+                if (prefs.chargingOnly && !mediaStoreWriter.isCharging()) {
+                    currentMap[key] = DownloadProgress.Failed(AppError.ChargingOnlyBlocked)
+                    progressState.value = currentMap.toMap()
+                    continue
+                }
+                val resolvedAlbum = YtDlpEngine.resolveAlbumPath(
+                    baseAlbum = prefs.albumName,
+                    platform = candidate.platform.displayName,
+                    sortByPlatformSubfolder = prefs.sortByPlatformSubfolder
+                )
+                val saveOptions = SaveOptions(
+                    wifiOnly = prefs.wifiOnly,
+                    fileNamingPattern = prefs.namingPattern,
+                    filenameTemplate = prefs.filenameTemplate,
+                    albumName = resolvedAlbum,
+                    customOutputTreeUri = prefs.customOutputTreeUri
+                )
                 currentMap[key] = DownloadProgress.Running(bytesRead = 0, totalBytes = 0, percent = 0)
                 progressState.value = currentMap.toMap()
 
@@ -107,26 +121,29 @@ class MediaRepositoryImpl(
 
                 if (result.isSuccess) {
                     val meta = result.getOrThrow()
-                    downloadedMediaDao.upsert(
-                        DownloadedMediaEntity(
-                            shortcode = candidate.shortcode,
-                            slideIndex = candidate.slideIndex,
-                            mediaType = candidate.mediaType.name,
-                            mediaStoreUri = meta.mediaStoreUri,
-                            fileName = meta.fileName,
-                            fileSizeBytes = meta.fileSize,
-                            sourceUrl = candidate.sourceUrl ?: "https://www.instagram.com/p/${candidate.shortcode}/",
-                            createdAtMs = System.currentTimeMillis(),
-                            caption = candidate.caption.orEmpty(),
-                            creatorHandle = candidate.creatorHandle.orEmpty(),
-                            platform = candidate.platform.name
+                    if (!prefs.incognitoMode) {
+                        downloadedMediaDao.upsertPreservingMeta(
+                            DownloadedMediaEntity(
+                                shortcode = candidate.shortcode,
+                                slideIndex = candidate.slideIndex,
+                                mediaType = candidate.mediaType.name,
+                                mediaStoreUri = meta.mediaStoreUri,
+                                fileName = meta.fileName,
+                                fileSizeBytes = meta.fileSize,
+                                sourceUrl = candidate.sourceUrl ?: "https://www.instagram.com/p/${candidate.shortcode}/",
+                                createdAtMs = System.currentTimeMillis(),
+                                caption = candidate.caption.orEmpty(),
+                                creatorHandle = candidate.creatorHandle.orEmpty(),
+                                platform = candidate.platform.name
+                            )
                         )
-                    )
+                    }
                     val mime = when (candidate.mediaType) {
                         MediaType.VIDEO -> "video/*"
                         MediaType.AUDIO -> "audio/*"
                         MediaType.IMAGE -> "image/*"
                     }
+                    NotificationHelper.cancelProgress(context)
                     NotificationHelper.notifyCompleted(context, meta.fileName, meta.mediaStoreUri, mime)
                     currentMap[key] = DownloadProgress.Completed(meta.mediaStoreUri, meta.fileName)
                 } else {

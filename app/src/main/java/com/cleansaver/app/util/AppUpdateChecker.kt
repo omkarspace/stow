@@ -19,8 +19,10 @@ class AppUpdateChecker(
 ) {
     companion object {
         fun isNewerVersion(latestTag: String, currentVersion: String): Boolean {
-            val latest = latestTag.trimStart('v', 'V').split(".").map { it.toIntOrNull() ?: 0 }
-            val current = currentVersion.trimStart('v', 'V').split(".").map { it.toIntOrNull() ?: 0 }
+            val latestCore = latestTag.trimStart('v', 'V').substringBefore('-').substringBefore('+')
+            val currentCore = currentVersion.trimStart('v', 'V').substringBefore('-').substringBefore('+')
+            val latest = latestCore.split(".").map { it.toIntOrNull() ?: 0 }
+            val current = currentCore.split(".").map { it.toIntOrNull() ?: 0 }
             val maxLen = maxOf(latest.size, current.size)
             for (i in 0 until maxLen) {
                 val l = latest.getOrElse(i) { 0 }
@@ -28,7 +30,10 @@ class AppUpdateChecker(
                 if (l > c) return true
                 if (l < c) return false
             }
-            return false
+            // Stable release (no pre-release suffix) is newer than a pre-release of the same version
+            val latestIsPre = latestTag.contains('-')
+            val currentIsPre = currentVersion.contains('-')
+            return !latestIsPre && currentIsPre
         }
     }
 

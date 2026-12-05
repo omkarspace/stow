@@ -4,7 +4,10 @@ import android.content.Context
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import com.cleansaver.app.data.local.DownloadedMediaEntity
@@ -51,24 +54,39 @@ class AudioPlayerController(
     }
 
     private fun ensurePlayer(): ExoPlayer {
-        return exoPlayer ?: ExoPlayer.Builder(context.applicationContext).build().also { player ->
-            player.addListener(object : Player.Listener {
-                override fun onIsPlayingChanged(isPlaying: Boolean) {
-                    _state.update { it.copy(isPlaying = isPlaying) }
-                    mainHandler.removeCallbacks(progressPoller)
-                    if (isPlaying) mainHandler.post(progressPoller)
-                }
-
-                override fun onPlaybackStateChanged(playbackState: Int) {
-                    if (playbackState == Player.STATE_READY) {
-                        _state.update { it.copy(durationMs = player.duration.coerceAtLeast(0L)) }
-                    } else if (playbackState == Player.STATE_ENDED) {
-                        _state.update { it.copy(isPlaying = false, positionMs = it.durationMs) }
+        return exoPlayer ?: ExoPlayer.Builder(context.applicationContext)
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(C.USAGE_MEDIA)
+                    .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+                    .build(),
+                /* handleAudioFocus = */ true
+            )
+            .setHandleAudioBecomingNoisy(true)
+            .build()
+            .also { player ->
+                player.addListener(object : Player.Listener {
+                    override fun onIsPlayingChanged(isPlaying: Boolean) {
+                        _state.update { it.copy(isPlaying = isPlaying) }
+                        mainHandler.removeCallbacks(progressPoller)
+                        if (isPlaying) mainHandler.post(progressPoller)
                     }
-                }
-            })
-            exoPlayer = player
-        }
+
+                    override fun onPlaybackStateChanged(playbackState: Int) {
+                        if (playbackState == Player.STATE_READY) {
+                            _state.update { it.copy(durationMs = player.duration.coerceAtLeast(0L)) }
+                        } else if (playbackState == Player.STATE_ENDED) {
+                            _state.update { it.copy(isPlaying = false, positionMs = it.durationMs) }
+                        }
+                    }
+
+                    override fun onPlayerError(error: PlaybackException) {
+                        // Release and dismiss cleanly if the audio file was deleted or corrupted
+                        stopAndDismiss()
+                    }
+                })
+                exoPlayer = player
+            }
     }
 
     fun playItem(item: DownloadedMediaEntity) {
@@ -125,6 +143,8 @@ class AudioPlayerController(
             mainHandler.removeCallbacks(progressPoller)
             exoPlayer?.stop()
             exoPlayer?.clearMediaItems()
+            exoPlayer?.release()
+            exoPlayer = null
             _state.value = AudioMiniPlayerState()
         }
     }

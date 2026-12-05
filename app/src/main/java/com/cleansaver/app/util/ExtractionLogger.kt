@@ -3,24 +3,26 @@ package com.cleansaver.app.util
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import java.util.concurrent.CopyOnWriteArrayList
 
 object ExtractionLogger {
     private const val MAX_ENTRIES = 50
-    private val entries = CopyOnWriteArrayList<String>()
+    private val lock = Any()
+    private val entries = ArrayDeque<String>(MAX_ENTRIES + 4)
 
     fun log(tag: String, message: String) {
         val time = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())
-        entries.add("[$time] $tag: $message")
-        while (entries.size > MAX_ENTRIES) {
-            entries.removeAt(0)
+        synchronized(lock) {
+            entries.addLast("[$time] $tag: $message")
+            while (entries.size > MAX_ENTRIES) {
+                entries.removeFirst()
+            }
         }
     }
 
-    fun getLogs(): List<String> = entries.toList().reversed()
+    fun getLogs(): List<String> = synchronized(lock) { entries.toList().reversed() }
 
     fun clear() {
-        entries.clear()
+        synchronized(lock) { entries.clear() }
     }
 }
 

@@ -42,11 +42,12 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.takeWhile
+import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import java.util.concurrent.CopyOnWriteArrayList
 
 class HomeViewModel(
     private val validateUrlUseCase: ValidateUrlUseCase,
@@ -77,8 +78,12 @@ class HomeViewModel(
     val subtitleLang: StateFlow<String> = userPrefsRepository.subtitleLang
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "en")
 
+    val defaultIncognito: StateFlow<Boolean> = userPrefsRepository.incognitoMode
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
     private var fetchJob: Job? = null
     private var prefetchJob: Job? = null
+    private val activeBatchProcessIds = CopyOnWriteArrayList<String>()
 
     fun prefetchUrl(url: String) {
         if (url.isBlank() || _uiState.value.isExtracting) return
@@ -102,6 +107,8 @@ class HomeViewModel(
         fetchJob?.cancel()
         fetchJob = null
         ytDlpEngine.cancelFetch()
+        activeBatchProcessIds.forEach { ytDlpEngine.cancelProcess(it) }
+        activeBatchProcessIds.clear()
         _uiState.update {
             it.copy(
                 isValidating = false,
@@ -179,6 +186,7 @@ class HomeViewModel(
                     actionBannerMessage = null,
                     extractionStatus = null,
                     pendingMediaInfo = null,
+                    pendingPlaylistInfo = null,
                     extractedCandidates = emptyList(),
                     selectedIndices = emptySet(),
                     downloadProgressMap = emptyMap(),
@@ -347,14 +355,20 @@ class HomeViewModel(
                 urls.map { batchUrl ->
                     async {
                         semaphore.withPermit {
-                            val infoResult = ytDlpEngine.fetchMediaInfo(batchUrl, processId = "stow_batch_${batchUrl.hashCode()}")
-                            if (infoResult.isSuccess) {
-                                val info = infoResult.getOrThrow()
-                                val bestFormat = YtDlpEngine.pickPreferredFormat(info, qualityPref)
-                                downloadQueueManager.enqueue(mediaInfo = info, format = bestFormat)
-                                Result.success(Unit)
-                            } else {
-                                Result.failure(infoResult.exceptionOrNull() ?: IllegalStateException("Failed to queue link"))
+                            val pid = "stow_batch_${batchUrl.hashCode()}"
+                            activeBatchProcessIds.add(pid)
+                            try {
+                                val infoResult = ytDlpEngine.fetchMediaInfo(batchUrl, processId = pid)
+                                if (infoResult.isSuccess) {
+                                    val info = infoResult.getOrThrow()
+                                    val bestFormat = YtDlpEngine.pickPreferredFormat(info, qualityPref)
+                                    downloadQueueManager.enqueue(mediaInfo = info, format = bestFormat)
+                                    Result.success(Unit)
+                                } else {
+                                    Result.failure(infoResult.exceptionOrNull() ?: IllegalStateException("Failed to queue link"))
+                                }
+                            } finally {
+                                activeBatchProcessIds.remove(pid)
                             }
                         }
                     }
@@ -559,11 +573,16 @@ class HomeViewModel(
 
     fun onDownloadAudio(candidate: MediaCandidate) {
         if (candidate.mediaType != MediaType.VIDEO) return
-        val audioCandidate = candidate.copy(mediaType = MediaType.AUDIO)
+        val audioCandidate = candidate.copy(mediaType = MediaType.AUDIO, slideIndex = candidate.slideIndex + 2000)
         viewModelScope.launch {
             _uiState.update { it.copy(isDownloading = true, actionBannerMessage = "Extracting audio (.m4a)...") }
-            collectDownloadFlow(listOf(audioCandidate))
-            _uiState.update { it.copy(actionBannerMessage = "Audio saved to Music folder") }
+            val ok = collectDownloadFlow(listOf(audioCandidate), updateSlideProgress = false)
+            _uiState.update {
+                it.copy(
+                    actionBannerMessage = if (ok) "Audio saved to Music folder" else "Audio extraction failed"
+                )
+            }
+            if (ok) emitSnackbar("Audio saved to Music folder")
         }
     }
 
@@ -576,30 +595,48 @@ class HomeViewModel(
         )
         viewModelScope.launch {
             _uiState.update { it.copy(actionBannerMessage = "Saving cover image...") }
-            collectDownloadFlow(listOf(coverCandidate))
-            _uiState.update { it.copy(actionBannerMessage = "Cover image saved to Gallery") }
+            val ok = collectDownloadFlow(listOf(coverCandidate), updateSlideProgress = false)
+            _uiState.update {
+                it.copy(
+                    actionBannerMessage = if (ok) "Cover image saved to Gallery" else "Cover save failed"
+                )
+            }
+            if (ok) emitSnackbar("Cover image saved to Gallery")
         }
     }
 
-    private suspend fun collectDownloadFlow(targets: List<MediaCandidate>) {
-        var finished = false
+    private suspend fun collectDownloadFlow(
+        targets: List<MediaCandidate>,
+        updateSlideProgress: Boolean = true
+    ): Boolean {
+        var allSucceeded = false
         downloadMediaUseCase(targets)
-            .takeWhile { !finished }
+            .transformWhile { progressBySlide ->
+                emit(progressBySlide)
+                progressBySlide.isEmpty() || progressBySlide.values.any {
+                    it is DownloadProgress.Queued || it is DownloadProgress.Running
+                }
+            }
             .collect { progressBySlide ->
                 val isStillRunning = progressBySlide.values.any {
                     it is DownloadProgress.Queued || it is DownloadProgress.Running
                 }
                 if (!isStillRunning && progressBySlide.isNotEmpty()) {
-                    finished = true
+                    allSucceeded = progressBySlide.values.all { it is DownloadProgress.Completed }
                 }
                 _uiState.update { state ->
                     state.copy(
                         isDownloading = isStillRunning,
-                        downloadProgressMap = state.downloadProgressMap + progressBySlide
+                        downloadProgressMap = if (updateSlideProgress) {
+                            state.downloadProgressMap + progressBySlide
+                        } else {
+                            state.downloadProgressMap
+                        }
                     )
                 }
             }
         _uiState.update { it.copy(isDownloading = false) }
+        return allSucceeded
     }
 
     fun dismissDuplicatePrompt() {

@@ -283,16 +283,21 @@ fun StowSegmentedProgressBar(
     )
     val filledCount = ((animatedPercent / 100f) * segmentCount).toInt().coerceIn(0, segmentCount)
 
-    val pulseTransition = rememberInfiniteTransition(label = "led_pulse")
-    val pulseAlpha by pulseTransition.animateFloat(
-        initialValue = 0.45f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 650, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "pulseAlpha"
-    )
+    val isActiveProgress = clamped in 1..99
+    val pulseAlpha = if (isActiveProgress) {
+        val pulseTransition = rememberInfiniteTransition(label = "led_pulse")
+        pulseTransition.animateFloat(
+            initialValue = 0.45f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 650, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "pulseAlpha"
+        ).value
+    } else {
+        1f
+    }
 
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -310,17 +315,12 @@ fun StowSegmentedProgressBar(
             verticalAlignment = Alignment.CenterVertically
         ) {
             for (i in 0 until segmentCount) {
-                val isLeading = i == filledCount && clamped in 1..99
-                val targetColor = when {
+                val isLeading = i == filledCount && isActiveProgress
+                val segColor = when {
                     i < filledCount -> StowVermilion
                     isLeading -> StowVermilion.copy(alpha = pulseAlpha)
                     else -> StowGunmetal
                 }
-                val segColor by animateColorAsState(
-                    targetValue = targetColor,
-                    animationSpec = tween(160),
-                    label = "seg_$i"
-                )
                 Box(
                     modifier = Modifier
                         .weight(1f)

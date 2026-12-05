@@ -12,6 +12,7 @@ import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -64,8 +65,10 @@ class CleanSaverApplication : Application(), ImageLoaderFactory {
                 ExtractionLogger.log("YT-DLP", "Aria2c init error: ${t.javaClass.simpleName}: ${t.message}")
             }
 
-            // Silently keep bundled yt-dlp fresh (upgrading stale 2025.11.12 binary -> latest Nightly, max 1x/24h)
+            // Silently keep bundled yt-dlp fresh after a short grace window so immediate launches
+            // (e.g. Share Sheet) don't race binary updates against active executions.
             if (ytOk) {
+                delay(4_000L)
                 try {
                     container.ytDlpEngine.autoUpdateIfStale()
                 } catch (_: Throwable) {}

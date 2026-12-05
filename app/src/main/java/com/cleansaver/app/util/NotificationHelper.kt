@@ -4,6 +4,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -28,8 +29,8 @@ object NotificationHelper {
     @Volatile
     private var channelCreated = false
 
-    private fun progressIdFor(taskId: String): Int = 2000 + (abs(taskId.hashCode()) % 10000)
-    private fun completeIdFor(taskId: String): Int = 12000 + (abs(taskId.hashCode()) % 10000)
+    private fun progressIdFor(taskId: String): Int = 2000 + ((taskId.hashCode() and 0x7fffffff) % 10000)
+    private fun completeIdFor(taskId: String): Int = 12000 + ((taskId.hashCode() and 0x7fffffff) % 10000)
 
     fun createNotificationChannel(context: Context) {
         if (channelCreated) return
@@ -53,7 +54,7 @@ object NotificationHelper {
         }
         val contentPending = PendingIntent.getActivity(
             context,
-            100,
+            101,
             openAppIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
@@ -159,14 +160,15 @@ object NotificationHelper {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
 
-            val shareIntent = Intent.createChooser(
-                Intent(Intent.ACTION_SEND).apply {
-                    type = mimeType
-                    putExtra(Intent.EXTRA_STREAM, uri)
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                },
-                "Share Media"
-            ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+            val innerShare = Intent(Intent.ACTION_SEND).apply {
+                type = mimeType
+                putExtra(Intent.EXTRA_STREAM, uri)
+                clipData = ClipData.newRawUri(fileName, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            val shareIntent = Intent.createChooser(innerShare, "Share Media").apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
 
             val sharePending = PendingIntent.getActivity(
                 context,
@@ -204,6 +206,7 @@ object NotificationHelper {
     }
 
     fun notifyCompleted(context: Context, fileName: String, mediaStoreUri: String, mimeType: String) {
+        cancelTaskProgress(context, "legacy")
         notifyTaskCompleted(context, "legacy_${fileName.hashCode()}", fileName, mediaStoreUri, mimeType)
     }
 

@@ -1,8 +1,10 @@
 package com.cleansaver.app.ui.settings
 
+import android.webkit.CookieManager
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.cleansaver.app.data.engine.DownloadQueueManager
 import com.cleansaver.app.data.engine.YtDlpEngine
 import com.cleansaver.app.di.AppContainer
 import com.cleansaver.app.domain.model.DownloadPreset
@@ -29,6 +31,7 @@ class SettingsViewModel(
     private val libraryRepository: LibraryRepository,
     private val appUpdateChecker: AppUpdateChecker,
     private val ytDlpEngine: YtDlpEngine,
+    private val downloadQueueManager: DownloadQueueManager? = null,
     private val appVersionName: String
 ) : ViewModel() {
 
@@ -209,8 +212,9 @@ class SettingsViewModel(
         allPrefsFlow,
         extraDownloadPrefsFlow,
         actionStateFlow,
-        engineStatusFlow
-    ) { prefsTriple, extra, act, eng ->
+        engineStatusFlow,
+        _refreshSuccess
+    ) { prefsTriple, extra, act, eng, refreshOk ->
         val (core, auto) = prefsTriple.first
         val (dl, engPrefs) = prefsTriple.second
         val power = prefsTriple.third
@@ -247,7 +251,7 @@ class SettingsViewModel(
             isLoaded = true,
             isRefreshingConfig = act.isRefreshing,
             configRefreshMessage = act.refreshMsg,
-            configRefreshSuccess = _refreshSuccess.value,
+            configRefreshSuccess = refreshOk,
             isCheckingUpdate = act.isCheckingUpdate,
             updateInfo = act.updateInfo,
             updateCheckMessage = act.updateMsg,
@@ -466,9 +470,17 @@ class SettingsViewModel(
                 userPrefsRepository.setConcurrentDownloads(cfg.concurrentDownloads)
                 userPrefsRepository.setUseAria2c(cfg.useAria2c)
                 userPrefsRepository.setSpeedLimitKbps(cfg.speedLimitKbps)
-                userPrefsRepository.setCustomYtDlpArgs(cfg.customYtDlpArgs)
+                // Sanitize imported yt-dlp args to strip blocked shell/file-access flags (e.g. --exec)
+                val safeCustomArgs = YtDlpEngine.parseExtraArgs(cfg.customYtDlpArgs)
+                    .joinToString(" ") { (f, v) -> if (v != null) "$f $v" else f }
+                userPrefsRepository.setCustomYtDlpArgs(safeCustomArgs)
                 if (cfg.presets.isNotEmpty()) {
-                    userPrefsRepository.setDownloadPresetsJson(DownloadPreset.encodeList(cfg.presets))
+                    val safePresets = cfg.presets.map { preset ->
+                        val safeExtra = YtDlpEngine.parseExtraArgs(preset.extraArgs)
+                            .joinToString(" ") { (f, v) -> if (v != null) "$f $v" else f }
+                        preset.copy(extraArgs = safeExtra)
+                    }
+                    userPrefsRepository.setDownloadPresetsJson(DownloadPreset.encodeList(safePresets))
                 }
                 restoredSettings = true
             }
@@ -489,6 +501,10 @@ class SettingsViewModel(
 
     fun clearCookies() {
         ytDlpEngine.clearCookies()
+        runCatching {
+            CookieManager.getInstance().removeAllCookies(null)
+            CookieManager.getInstance().flush()
+        }
         _hasCookies.value = false
         viewModelScope.launch { userPrefsRepository.setCookiesEnabled(false) }
     }
@@ -557,7 +573,8 @@ class SettingsViewModel(
 
     fun clearEngineCache(onResult: (String) -> Unit) {
         viewModelScope.launch {
-            val freed = ytDlpEngine.clearEngineCache()
+            val protectedIds = downloadQueueManager?.getProtectedCacheTaskIds().orEmpty()
+            val freed = ytDlpEngine.clearEngineCache(protectedIds)
             val label = if (freed > 0L) "Freed ${YtDlpEngine.formatFileSize(freed)} of temp cache" else "Engine cache is already clean"
             onResult(label)
         }
@@ -574,6 +591,7 @@ class SettingsViewModel(
                         libraryRepository = container.libraryRepository,
                         appUpdateChecker = container.appUpdateChecker,
                         ytDlpEngine = container.ytDlpEngine,
+                        downloadQueueManager = container.downloadQueueManager,
                         appVersionName = container.appVersionName
                     ) as T
                 }

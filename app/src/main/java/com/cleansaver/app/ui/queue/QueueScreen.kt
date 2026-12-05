@@ -30,10 +30,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.cleansaver.app.core.util.AndroidIntentHelper
 import com.cleansaver.app.data.engine.QueueTask
 import com.cleansaver.app.data.engine.QueueTaskStatus
+import com.cleansaver.app.domain.model.MediaType
 import com.cleansaver.app.ui.components.StowCanvasHeader
 import com.cleansaver.app.ui.components.StowDarkBlock
 import com.cleansaver.app.ui.components.StowTactileBackground
@@ -59,7 +61,8 @@ private sealed interface QueueEntry {
 @Composable
 fun QueueScreen(
     homeViewModel: HomeViewModel,
-    onOpenSettings: () -> Unit = {}
+    onOpenSettings: () -> Unit = {},
+    bottomBarPadding: Dp = 112.dp
 ) {
     val tasks by homeViewModel.queueTasks.collectAsState()
     val context = LocalContext.current
@@ -124,7 +127,7 @@ fun QueueScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = 16.dp),
-            contentPadding = PaddingValues(top = 16.dp, bottom = 124.dp),
+            contentPadding = PaddingValues(top = 16.dp, bottom = bottomBarPadding + 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
@@ -186,6 +189,7 @@ fun QueueScreen(
                         is QueueEntry.Stack -> {
                             Box(modifier = Modifier.animateItem()) {
                                 GroupedQueueStackCard(
+                                    groupId = entry.groupId,
                                     title = entry.title,
                                     tasks = entry.tasks,
                                     onPauseAll = {
@@ -197,18 +201,32 @@ fun QueueScreen(
                                     },
                                     onResumeAll = {
                                         entry.tasks.forEach { t ->
-                                            if (t.status == QueueTaskStatus.PAUSED) {
-                                                homeViewModel.resumeQueueTask(t.id)
-                                            } else if (t.status == QueueTaskStatus.FAILED || t.status == QueueTaskStatus.CANCELLED) {
-                                                homeViewModel.retryQueueTask(t.id)
+                                            when (t.status) {
+                                                QueueTaskStatus.PAUSED -> homeViewModel.resumeQueueTask(t.id)
+                                                QueueTaskStatus.FAILED,
+                                                QueueTaskStatus.CANCELLED,
+                                                QueueTaskStatus.WAITING_WIFI,
+                                                QueueTaskStatus.WAITING_CHARGING -> homeViewModel.retryQueueTask(t.id)
+                                                else -> Unit
                                             }
                                         }
                                     },
+                                    onRemoveStack = {
+                                        entry.tasks.forEach { t -> homeViewModel.removeQueueTask(t.id) }
+                                    },
                                     onOpenTask = { t ->
-                                        val mime = if (t.format.isAudio) "audio/*" else if (t.directCandidate?.mediaType?.name == "IMAGE") "image/*" else "video/*"
+                                        val mime = when {
+                                            t.format.isSubtitleOnly -> "text/plain"
+                                            t.format.isThumbnailOnly || t.directCandidate?.mediaType == MediaType.IMAGE -> "image/*"
+                                            t.format.isAudio || t.directCandidate?.mediaType == MediaType.AUDIO -> "audio/*"
+                                            else -> "video/*"
+                                        }
                                         t.savedUri?.let { AndroidIntentHelper.openMedia(context, it, mime) }
                                     },
-                                    onRetryTask = { t -> homeViewModel.retryQueueTask(t.id) }
+                                    onRetryTask = { t ->
+                                        if (t.status == QueueTaskStatus.PAUSED) homeViewModel.resumeQueueTask(t.id)
+                                        else homeViewModel.retryQueueTask(t.id)
+                                    }
                                 )
                             }
                         }
@@ -220,8 +238,8 @@ fun QueueScreen(
                                 task.status == QueueTaskStatus.CANCELLED
                             val mime = when {
                                 task.format.isSubtitleOnly -> "text/plain"
-                                task.format.isThumbnailOnly -> "image/*"
-                                task.format.isAudio -> "audio/*"
+                                task.format.isThumbnailOnly || task.directCandidate?.mediaType == MediaType.IMAGE -> "image/*"
+                                task.format.isAudio || task.directCandidate?.mediaType == MediaType.AUDIO -> "audio/*"
                                 else -> "video/*"
                             }
                             val cardContent: @Composable () -> Unit = {

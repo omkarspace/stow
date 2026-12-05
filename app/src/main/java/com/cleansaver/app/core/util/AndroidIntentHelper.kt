@@ -56,12 +56,17 @@ object AndroidIntentHelper {
     fun shareMedia(context: Context, uriString: String, mimeType: String, title: String = "Share Media"): Boolean {
         if (uriString.isBlank()) return false
         return try {
+            val uri = Uri.parse(uriString)
             val intent = Intent(Intent.ACTION_SEND).apply {
                 type = mimeType
-                putExtra(Intent.EXTRA_STREAM, Uri.parse(uriString))
+                putExtra(Intent.EXTRA_STREAM, uri)
+                clipData = ClipData.newRawUri(title, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            context.startActivity(Intent.createChooser(intent, title))
+            val chooser = Intent.createChooser(intent, title).apply {
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(chooser)
             true
         } catch (_: Exception) {
             false
@@ -72,12 +77,20 @@ object AndroidIntentHelper {
         val uris = ArrayList(uriStrings.filter { it.isNotBlank() }.map { Uri.parse(it) })
         if (uris.isEmpty()) return false
         return try {
+            val clip = ClipData.newRawUri("Share", uris.first())
+            for (i in 1 until uris.size) {
+                clip.addItem(ClipData.Item(uris[i]))
+            }
             val intent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
                 type = "*/*"
                 putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                clipData = clip
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            context.startActivity(Intent.createChooser(intent, "Share ${uris.size} items"))
+            val chooser = Intent.createChooser(intent, "Share ${uris.size} items").apply {
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(chooser)
             true
         } catch (_: Exception) {
             false

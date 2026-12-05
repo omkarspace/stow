@@ -65,7 +65,7 @@ class MediaExtractorChain(
         if (!isRetry && lastError is AppError.ParserOutdated) {
             ExtractionLogger.log("CHAIN", "Refreshing remote config and retrying")
             remoteConfigRepository.getActiveConfig(forceRefresh = true)
-            return extract(parsedUrl, isRetry = true)
+            return extract(parsedUrl, isRetry = true, preferDataSaver = preferDataSaver)
         }
 
         return Result.failure(CustomThrowable(lastError))

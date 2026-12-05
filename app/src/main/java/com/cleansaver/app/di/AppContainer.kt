@@ -15,6 +15,7 @@ import com.cleansaver.app.data.extractor.MultiPlatformExtractor
 import com.cleansaver.app.data.local.CleanSaverDatabase
 import com.cleansaver.app.data.local.DownloadedMediaDao
 import com.cleansaver.app.data.local.MIGRATION_3_4
+import com.cleansaver.app.data.local.MIGRATION_4_5
 import com.cleansaver.app.data.local.MediaStoreWriter
 import com.cleansaver.app.data.local.QueueTaskDao
 import com.cleansaver.app.data.player.AudioPlayerController
@@ -109,7 +110,7 @@ class AppContainer(private val context: Context) {
             CleanSaverDatabase::class.java,
             "stow.db"
         )
-            .addMigrations(MIGRATION_3_4)
+            .addMigrations(MIGRATION_3_4, MIGRATION_4_5)
             .fallbackToDestructiveMigrationFrom(1, 2)
             .build()
     }

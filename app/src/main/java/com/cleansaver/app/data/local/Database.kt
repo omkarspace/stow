@@ -10,6 +10,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.RoomDatabase
+import androidx.room.Transaction
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
@@ -50,7 +51,10 @@ data class QueueTaskEntity(
     @ColumnInfo(name = "saved_uri") val savedUri: String? = null,
     @ColumnInfo(name = "saved_file_name") val savedFileName: String? = null,
     @ColumnInfo(name = "error_message") val errorMessage: String? = null,
-    @ColumnInfo(name = "created_at_ms") val createdAtMs: Long = System.currentTimeMillis()
+    @ColumnInfo(name = "created_at_ms") val createdAtMs: Long = System.currentTimeMillis(),
+    @ColumnInfo(name = "direct_candidate_json") val directCandidateJson: String? = null,
+    @ColumnInfo(name = "group_id") val groupId: String? = null,
+    @ColumnInfo(name = "group_title") val groupTitle: String? = null
 )
 
 @Dao
@@ -64,8 +68,25 @@ interface DownloadedMediaDao {
     @Query("SELECT * FROM downloaded_media WHERE shortcode = :shortcode AND slide_index = :slideIndex LIMIT 1")
     suspend fun findExisting(shortcode: String, slideIndex: Int): DownloadedMediaEntity?
 
+    @Query("SELECT * FROM downloaded_media WHERE shortcode = :shortcode AND slide_index = :slideIndex AND media_type = :mediaType LIMIT 1")
+    suspend fun findExistingByType(shortcode: String, slideIndex: Int, mediaType: String): DownloadedMediaEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(entity: DownloadedMediaEntity): Long
+
+    @Transaction
+    suspend fun upsertPreservingMeta(entity: DownloadedMediaEntity): Long {
+        val prev = findExistingByType(entity.shortcode, entity.slideIndex, entity.mediaType)
+        val merged = if (prev != null) {
+            entity.copy(
+                isFavorite = entity.isFavorite || prev.isFavorite,
+                tag = entity.tag.ifBlank { prev.tag }
+            )
+        } else {
+            entity
+        }
+        return upsert(merged)
+    }
 
     @Query("UPDATE downloaded_media SET is_favorite = :isFavorite WHERE id = :id")
     suspend fun setFavorite(id: Long, isFavorite: Boolean)
@@ -94,7 +115,7 @@ interface QueueTaskDao {
     @Query("DELETE FROM queue_tasks WHERE id = :id")
     suspend fun deleteById(id: String)
 
-    @Query("DELETE FROM queue_tasks WHERE status NOT IN ('QUEUED', 'DOWNLOADING', 'WAITING_WIFI')")
+    @Query("DELETE FROM queue_tasks WHERE status NOT IN ('QUEUED', 'DOWNLOADING', 'PAUSED', 'WAITING_WIFI', 'WAITING_CHARGING')")
     suspend fun clearFinished()
 }
 
@@ -121,9 +142,17 @@ val MIGRATION_3_4 = object : Migration(3, 4) {
     }
 }
 
+val MIGRATION_4_5 = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE queue_tasks ADD COLUMN direct_candidate_json TEXT")
+        db.execSQL("ALTER TABLE queue_tasks ADD COLUMN group_id TEXT")
+        db.execSQL("ALTER TABLE queue_tasks ADD COLUMN group_title TEXT")
+    }
+}
+
 @Database(
     entities = [DownloadedMediaEntity::class, QueueTaskEntity::class],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class CleanSaverDatabase : RoomDatabase() {

@@ -16,6 +16,7 @@ import com.cleansaver.app.domain.model.MediaType
 import com.cleansaver.app.domain.model.ParsedUrl
 import com.cleansaver.app.domain.model.Platform
 import com.cleansaver.app.domain.model.UrlKind
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -205,6 +206,7 @@ class EphemeralWebViewExtractor(
                         }
                     }
 
+                    val pollStarted = AtomicBoolean(false)
                     webView = WebView(context).apply {
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
@@ -212,7 +214,9 @@ class EphemeralWebViewExtractor(
                         settings.userAgentString = userAgent
                         settings.saveFormData = false
 
-                        CookieManager.getInstance().setAcceptCookie(true)
+                        // Keep cookies disabled during anonymous fallback scraping so we never leak
+                        // or wipe the user's WebView cookie sessions from CookieWebViewDialog.
+                        CookieManager.getInstance().setAcceptCookie(false)
 
                         webViewClient = object : WebViewClient() {
                             override fun shouldInterceptRequest(
@@ -226,8 +230,11 @@ class EphemeralWebViewExtractor(
                                     !url.contains("bytestart=", ignoreCase = true)
                                 ) {
                                     interceptedMp4.compareAndSet(null, url)
-                                    mainHandler.post {
-                                        completeWithSlides(listOf(MediaType.VIDEO to url), interceptedThumb.get(), finalAttempt = false)
+                                    // For Reels (single video), complete immediately; for Posts/Carousels, let DOM poll collect all slides
+                                    if (parsedUrl.kind == UrlKind.REEL) {
+                                        mainHandler.post {
+                                            completeWithSlides(listOf(MediaType.VIDEO to url), interceptedThumb.get(), finalAttempt = false)
+                                        }
                                     }
                                 }
 
@@ -249,7 +256,7 @@ class EphemeralWebViewExtractor(
                             }
 
                             override fun onPageFinished(view: WebView?, url: String?) {
-                                if (pollAttempts == 0) {
+                                if (pollStarted.compareAndSet(false, true)) {
                                     mainHandler.postDelayed({ schedulePoll(view) }, 700L)
                                 }
                             }
@@ -258,6 +265,8 @@ class EphemeralWebViewExtractor(
                     }
                 }
             }
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (e: Exception) {
             Result.failure(e)
         } finally {
@@ -267,7 +276,6 @@ class EphemeralWebViewExtractor(
                 clearCache(true)
                 destroy()
             }
-            CookieManager.getInstance().removeAllCookies(null)
         }
     }
 }

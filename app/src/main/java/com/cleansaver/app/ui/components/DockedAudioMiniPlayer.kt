@@ -179,31 +179,36 @@ fun DockedAudioMiniPlayer(
 
 @Composable
 private fun AnimatedEqBars(isPlaying: Boolean) {
-    val transition = rememberInfiniteTransition(label = "eq_bars")
-    val bar1 by transition.animateFloat(
-        initialValue = 0.25f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(420, easing = LinearEasing), RepeatMode.Reverse),
-        label = "eq1"
-    )
-    val bar2 by transition.animateFloat(
-        initialValue = 0.9f,
-        targetValue = 0.3f,
-        animationSpec = infiniteRepeatable(tween(520, easing = LinearEasing), RepeatMode.Reverse),
-        label = "eq2"
-    )
-    val bar3 by transition.animateFloat(
-        initialValue = 0.4f,
-        targetValue = 0.95f,
-        animationSpec = infiniteRepeatable(tween(370, easing = LinearEasing), RepeatMode.Reverse),
-        label = "eq3"
-    )
+    val levels = if (isPlaying) {
+        val transition = rememberInfiniteTransition(label = "eq_bars")
+        val bar1 by transition.animateFloat(
+            initialValue = 0.25f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(420, easing = LinearEasing), RepeatMode.Reverse),
+            label = "eq1"
+        )
+        val bar2 by transition.animateFloat(
+            initialValue = 0.9f,
+            targetValue = 0.3f,
+            animationSpec = infiniteRepeatable(tween(520, easing = LinearEasing), RepeatMode.Reverse),
+            label = "eq2"
+        )
+        val bar3 by transition.animateFloat(
+            initialValue = 0.4f,
+            targetValue = 0.95f,
+            animationSpec = infiniteRepeatable(tween(370, easing = LinearEasing), RepeatMode.Reverse),
+            label = "eq3"
+        )
+        listOf(bar1, bar2, bar3)
+    } else {
+        listOf(0.25f, 0.25f, 0.25f)
+    }
     Row(
         modifier = Modifier.height(16.dp),
         horizontalArrangement = Arrangement.spacedBy(2.5.dp),
         verticalAlignment = Alignment.Bottom
     ) {
-        listOf(bar1, bar2, bar3).forEach { level ->
+        levels.forEach { level ->
             val h = if (isPlaying) (16f * level).dp else 4.dp
             Box(
                 modifier = Modifier

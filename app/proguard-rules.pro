@@ -27,11 +27,15 @@
     <fields>;
     <methods>;
 }
--keepclassmembers class com.cleansaver.app.util.LibraryBackupPayload {
+-keepclassmembers class com.cleansaver.app.util.SettingsBackupPayload {
     <fields>;
     <methods>;
 }
--keepclassmembers class com.cleansaver.app.util.GitHubReleaseDto {
+-keepclassmembers class com.cleansaver.app.util.StowFullBackup {
+    <fields>;
+    <methods>;
+}
+-keepclassmembers class com.cleansaver.app.data.engine.Stow* {
     <fields>;
     <methods>;
 }

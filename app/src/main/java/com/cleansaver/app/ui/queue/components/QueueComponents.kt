@@ -77,14 +77,16 @@ import com.cleansaver.app.ui.theme.SuccessGreenDark
  */
 @Composable
 fun GroupedQueueStackCard(
+    groupId: String,
     title: String,
     tasks: List<QueueTask>,
     onPauseAll: () -> Unit,
     onResumeAll: () -> Unit,
+    onRemoveStack: () -> Unit,
     onOpenTask: (QueueTask) -> Unit,
     onRetryTask: (QueueTask) -> Unit
 ) {
-    var expanded by remember(title, tasks.size) { mutableStateOf(false) }
+    var expanded by remember(groupId) { mutableStateOf(false) }
     val doneCount = tasks.count { it.status == QueueTaskStatus.COMPLETED }
     val failedCount = tasks.count { it.status == QueueTaskStatus.FAILED }
     val activeCount = tasks.count { it.status == QueueTaskStatus.DOWNLOADING || it.status == QueueTaskStatus.QUEUED }
@@ -140,9 +142,14 @@ fun GroupedQueueStackCard(
                 IconButton(onClick = onPauseAll, modifier = Modifier.size(32.dp)) {
                     Icon(Icons.Default.Pause, contentDescription = "Pause stack", tint = StowVermilion, modifier = Modifier.size(18.dp))
                 }
-            } else if (doneCount < tasks.size) {
-                IconButton(onClick = onResumeAll, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Default.PlayArrow, contentDescription = "Resume stack", tint = StowVermilion, modifier = Modifier.size(18.dp))
+            } else {
+                if (doneCount < tasks.size) {
+                    IconButton(onClick = onResumeAll, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Default.PlayArrow, contentDescription = "Resume stack", tint = StowVermilion, modifier = Modifier.size(18.dp))
+                    }
+                }
+                IconButton(onClick = onRemoveStack, modifier = Modifier.size(32.dp)) {
+                    Icon(Icons.Default.Close, contentDescription = "Remove stack", tint = StowInkMutedOnDark, modifier = Modifier.size(17.dp))
                 }
             }
             Icon(
@@ -193,6 +200,15 @@ fun GroupedQueueStackCard(
                                 text = "RETRY",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = ErrorRedDark,
+                                modifier = Modifier.clickable { onRetryTask(task) }
+                            )
+                            QueueTaskStatus.PAUSED,
+                            QueueTaskStatus.CANCELLED,
+                            QueueTaskStatus.WAITING_WIFI,
+                            QueueTaskStatus.WAITING_CHARGING -> Text(
+                                text = "RESUME",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = StowVermilion,
                                 modifier = Modifier.clickable { onRetryTask(task) }
                             )
                             else -> Text(

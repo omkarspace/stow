@@ -28,10 +28,13 @@ class StowDownloadService : Service() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var observing = false
+    @Volatile
+    private var latestStartId: Int = -1
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        latestStartId = startId
         val notification = NotificationHelper.buildServiceNotification(this, activeCount = 1)
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -68,7 +71,7 @@ class StowDownloadService : Service() {
                     .collect { activeCount ->
                         if (activeCount == 0) {
                             stopForeground(STOP_FOREGROUND_REMOVE)
-                            stopSelf()
+                            if (latestStartId >= 0) stopSelf(latestStartId) else stopSelf()
                         } else {
                             nm?.notify(
                                 NotificationHelper.SERVICE_NOTIFICATION_ID,
@@ -82,7 +85,8 @@ class StowDownloadService : Service() {
     }
 
     override fun onTimeout(startId: Int, fgsType: Int) {
-        ExtractionLogger.log("FGS", "Android 15 dataSync timeout reached; stopping service cleanly")
+        ExtractionLogger.log("FGS", "Android 15 dataSync timeout reached; pausing active tasks and stopping service")
+        (application as? CleanSaverApplication)?.container?.downloadQueueManager?.pauseAll()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf(startId)
     }

@@ -22,12 +22,13 @@ class EnqueuePlaylistUseCase(
         val format = formatForMode(mode)
         val groupId = if (entries.size > 1) "pl_${playlist.sourceUrl.hashCode()}_${System.currentTimeMillis()}" else null
         val groupTitle = if (entries.size > 1) playlist.title.ifBlank { "Playlist" } else null
-        entries.forEach { entry ->
-            val info = StowMediaInfo(
+        val detectedPlatform = detectPlatformFromUrl(playlist.sourceUrl)
+        val items = entries.map { entry ->
+            StowMediaInfo(
                 id = entry.id,
                 title = entry.title,
                 creator = entry.uploader.ifBlank { playlist.uploader },
-                platform = "PLAYLIST",
+                platform = detectedPlatform,
                 durationSec = entry.durationSec,
                 thumbnailUrl = null,
                 sourceUrl = entry.url,
@@ -35,14 +36,27 @@ class EnqueuePlaylistUseCase(
                 videoFormats = listOf(format),
                 audioFormats = listOf(format)
             )
-            downloadQueueManager.enqueue(
-                mediaInfo = info,
-                format = format,
-                groupId = groupId,
-                groupTitle = groupTitle
-            )
         }
+        downloadQueueManager.enqueueBatch(
+            items = items,
+            format = format,
+            groupId = groupId,
+            groupTitle = groupTitle
+        )
         return entries.size
+    }
+
+    private fun detectPlatformFromUrl(url: String): String {
+        val lower = url.lowercase()
+        return when {
+            lower.contains("youtube.com") || lower.contains("youtu.be") -> "YouTube"
+            lower.contains("soundcloud.com") -> "SoundCloud"
+            lower.contains("instagram.com") -> "Instagram"
+            lower.contains("bandcamp.com") -> "Bandcamp"
+            lower.contains("vimeo.com") -> "Vimeo"
+            lower.contains("twitch.tv") -> "Twitch"
+            else -> "Playlist"
+        }
     }
 
     companion object {

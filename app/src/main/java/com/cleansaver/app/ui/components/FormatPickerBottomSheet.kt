@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -97,6 +98,7 @@ fun FormatPickerBottomSheet(
     mediaInfo: StowMediaInfo,
     defaultVideoContainer: String = "MP4",
     subtitleLang: String = "en",
+    defaultIncognito: Boolean = false,
     onDownload: (format: StowFormatOption, embedSubtitles: Boolean, embedThumbnail: Boolean, incognito: Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -130,7 +132,7 @@ fun FormatPickerBottomSheet(
             if (activeTab == 0) FormatPickerMemory.lastEmbedVideoThumb else FormatPickerMemory.lastEmbedAudioThumb
         )
     }
-    var incognito by remember { mutableStateOf(false) }
+    var incognito by remember(mediaInfo.id, defaultIncognito) { mutableStateOf(defaultIncognito) }
     var showTrim by remember { mutableStateOf(false) }
     var trimStart by remember { mutableStateOf("") }
     var trimEnd by remember { mutableStateOf("") }
@@ -149,6 +151,7 @@ fun FormatPickerBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .imePadding()
                 .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 .padding(horizontal = 20.dp, vertical = 6.dp)
@@ -292,10 +295,16 @@ fun FormatPickerBottomSheet(
                         modifier = Modifier.padding(3.dp),
                         horizontalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
-                        listOf(
-                            Triple(0, "VIDEO", Icons.Default.Videocam),
-                            Triple(1, "AUDIO", Icons.Default.AudioFile)
-                        ).forEach { (idx, label, icon) ->
+                        val hasVideoTab = mediaInfo.videoFormats.isNotEmpty()
+                        val tabs = if (hasVideoTab) {
+                            listOf(
+                                Triple(0, "VIDEO", Icons.Default.Videocam),
+                                Triple(1, "AUDIO", Icons.Default.AudioFile)
+                            )
+                        } else {
+                            listOf(Triple(1, "AUDIO", Icons.Default.AudioFile))
+                        }
+                        tabs.forEach { (idx, label, icon) ->
                             val selected = activeTab == idx
                             val bg by animateColorAsState(
                                 targetValue = if (selected) StowVermilion else StowGraphite,
@@ -596,12 +605,17 @@ fun FormatPickerBottomSheet(
                     val baseFmt = selectedFormat ?: return@Button
                     val trim = if (showTrim) {
                         if (hasSliderDuration) {
-                            YtDlpEngine.buildTrimSection(
-                                formatTrimSec(trimRange.start.toInt()),
-                                formatTrimSec(trimRange.endInclusive.toInt())
-                            )
+                            val s = trimRange.start.toInt()
+                            val e = trimRange.endInclusive.toInt()
+                            // Skip --download-sections if user didn't narrow the clip or set an invalid zero-length range
+                            if (e > s && (s > 0 || e < mediaInfo.durationSec)) {
+                                YtDlpEngine.buildTrimSection(formatTrimSec(s), formatTrimSec(e))
+                            } else null
                         } else {
-                            YtDlpEngine.buildTrimSection(trimStart, trimEnd)
+                            val timeRegex = Regex("""^\d{1,2}:\d{2}(?::\d{2})?$""")
+                            val validStart = trimStart.trim().takeIf { it.isEmpty() || timeRegex.matches(it) } ?: ""
+                            val validEnd = trimEnd.trim().takeIf { it.isEmpty() || timeRegex.matches(it) } ?: ""
+                            YtDlpEngine.buildTrimSection(validStart, validEnd)
                         }
                     } else null
                     val fmt = baseFmt.copy(

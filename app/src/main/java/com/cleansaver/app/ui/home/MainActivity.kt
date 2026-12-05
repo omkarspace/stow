@@ -110,12 +110,14 @@ class MainActivity : FragmentActivity() {
 
     companion object {
         const val EXTRA_QUICK_PASTE = "extra_quick_paste"
+        private const val STATE_LAST_AUTO_PASTED = "state_last_auto_pasted"
     }
 
     private var lastAutoPastedClip: String? = null
     private var pendingQuickPaste: Boolean = false
     private val clipboardSuggestionFlow = MutableStateFlow<String?>(null)
     private val vaultUnlockedFlow = MutableStateFlow(false)
+    private val quickPasteSwitchEvent = MutableStateFlow(0)
 
     private val homeViewModel: HomeViewModel by viewModels {
         val app = application as CleanSaverApplication
@@ -137,7 +139,8 @@ class MainActivity : FragmentActivity() {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        pendingQuickPaste = intent?.getBooleanExtra(EXTRA_QUICK_PASTE, false) == true
+        lastAutoPastedClip = savedInstanceState?.getString(STATE_LAST_AUTO_PASTED)
+        pendingQuickPaste = savedInstanceState == null && intent?.getBooleanExtra(EXTRA_QUICK_PASTE, false) == true
 
         val audioController = (application as CleanSaverApplication).container.audioPlayerController
 
@@ -166,9 +169,9 @@ class MainActivity : FragmentActivity() {
             val activeQueueProgress = queueSummary.second
             val completedCount = queueSummary.third
 
-            var prevCompleted by remember { mutableIntStateOf(0) }
+            var prevCompleted by remember { mutableIntStateOf(-1) }
             LaunchedEffect(completedCount) {
-                if (completedCount > prevCompleted) {
+                if (prevCompleted >= 0 && completedCount > prevCompleted) {
                     StowHaptics.successPulse(rootView)
                 }
                 prevCompleted = completedCount
@@ -229,7 +232,24 @@ class MainActivity : FragmentActivity() {
                 var selectedTab by rememberSaveable { mutableIntStateOf(0) }
                 var showSettings by rememberSaveable { mutableStateOf(false) }
                 val vaultUnlocked by vaultUnlockedFlow.collectAsState()
+                val quickPasteSeq by quickPasteSwitchEvent.collectAsState()
                 val snackbarHostState = remember { SnackbarHostState() }
+                val isVaultLocked = settingsState.vaultLockEnabled && !vaultUnlocked
+
+                LaunchedEffect(quickPasteSeq) {
+                    if (quickPasteSeq > 0) {
+                        showSettings = false
+                        selectedTab = 0
+                    }
+                }
+
+                // Re-inspect clipboard once DataStore settings finish loading on cold start
+                LaunchedEffect(settingsState.isLoaded, settingsState.fairUseAccepted, settingsState.clipboardAutoDetect) {
+                    if (settingsState.isLoaded && settingsState.fairUseAccepted && hasWindowFocus()) {
+                        inspectClipboard(forceFromTile = pendingQuickPaste)
+                        pendingQuickPaste = false
+                    }
+                }
 
                 BackHandler(enabled = showSettings) {
                     showSettings = false
@@ -239,7 +259,6 @@ class MainActivity : FragmentActivity() {
                     Scaffold(
                         modifier = Modifier.fillMaxSize(),
                         containerColor = MaterialTheme.colorScheme.background,
-                        snackbarHost = { StowFloatingSnackbarHost(hostState = snackbarHostState) },
                         bottomBar = {
                             Column(
                                 modifier = Modifier
@@ -270,6 +289,7 @@ class MainActivity : FragmentActivity() {
                             }
                         }
                     ) { innerPadding ->
+                        val bottomInset = innerPadding.calculateBottomPadding()
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -305,14 +325,17 @@ class MainActivity : FragmentActivity() {
                                             settingsViewModel.updateYtDlpEngine()
                                         },
                                         onPlayAudio = { item -> audioController.playItem(item) },
-                                        hasMiniPlayer = audioState.activeItem != null
+                                        hasMiniPlayer = audioState.activeItem != null,
+                                        bottomBarPadding = bottomInset,
+                                        isVaultLocked = isVaultLocked
                                     )
                                     1 -> QueueScreen(
                                         homeViewModel = homeViewModel,
-                                        onOpenSettings = { showSettings = true }
+                                        onOpenSettings = { showSettings = true },
+                                        bottomBarPadding = bottomInset
                                     )
                                     2 -> {
-                                        if (settingsState.vaultLockEnabled && !vaultUnlocked) {
+                                        if (isVaultLocked) {
                                             VaultLockedView(
                                                 onUnlockClick = {
                                                     authenticateVault { vaultUnlockedFlow.value = true }
@@ -327,7 +350,8 @@ class MainActivity : FragmentActivity() {
                                                     homeViewModel.redownloadSourceUrl(sourceUrl)
                                                 },
                                                 onOpenSettings = { showSettings = true },
-                                                onPlayAudio = { item -> audioController.playItem(item) }
+                                                onPlayAudio = { item -> audioController.playItem(item) },
+                                                bottomBarPadding = bottomInset
                                             )
                                         }
                                     }
@@ -343,18 +367,33 @@ class MainActivity : FragmentActivity() {
                         exit = slideOutVertically(targetOffsetY = { it / 6 }) + fadeOut(tween(150))
                     ) {
                         Surface(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .statusBarsPadding(),
+                            modifier = Modifier.fillMaxSize(),
                             color = MaterialTheme.colorScheme.background
                         ) {
                             SettingsScreen(
                                 viewModel = settingsViewModel,
                                 libraryViewModel = libraryViewModel,
                                 snackbarHostState = snackbarHostState,
+                                isVaultLocked = isVaultLocked,
+                                onUnlockVault = { onUnlocked ->
+                                    authenticateVault {
+                                        vaultUnlockedFlow.value = true
+                                        onUnlocked()
+                                    }
+                                },
                                 onBack = { showSettings = false }
                             )
                         }
+                    }
+
+                    // Top-aligned global Snackbar host renders cleanly ABOVE both Home bottom dock and Settings overlay!
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .statusBarsPadding()
+                            .padding(top = 8.dp)
+                    ) {
+                        StowFloatingSnackbarHost(hostState = snackbarHostState)
                     }
 
                     if (settingsState.isLoaded && !settingsState.fairUseAccepted) {
@@ -369,10 +408,16 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        lastAutoPastedClip?.let { outState.putString(STATE_LAST_AUTO_PASTED, it) }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.getBooleanExtra(EXTRA_QUICK_PASTE, false)) {
             pendingQuickPaste = true
+            quickPasteSwitchEvent.value += 1
         }
     }
 
@@ -393,9 +438,18 @@ class MainActivity : FragmentActivity() {
         val authenticators = BiometricManager.Authenticators.BIOMETRIC_WEAK or
             BiometricManager.Authenticators.DEVICE_CREDENTIAL
         val biometricManager = BiometricManager.from(this)
-        if (biometricManager.canAuthenticate(authenticators) != BiometricManager.BIOMETRIC_SUCCESS) {
-            onSuccess()
-            return
+        when (biometricManager.canAuthenticate(authenticators)) {
+            BiometricManager.BIOMETRIC_SUCCESS -> { /* proceed to prompt */ }
+            BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE,
+            BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED -> {
+                // Device genuinely has no biometric/PIN lock configured
+                onSuccess()
+                return
+            }
+            else -> {
+                // Do not fail open on transient hardware/security errors
+                return
+            }
         }
 
         val executor = ContextCompat.getMainExecutor(this)
@@ -418,19 +472,23 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun inspectClipboard(forceFromTile: Boolean) {
+        val settings = settingsViewModel.uiState.value
+        if (!forceFromTile && (!settings.isLoaded || !settings.fairUseAccepted || !settings.clipboardAutoDetect)) {
+            return
+        }
         val raw = AndroidIntentHelper.readClipboardText(this)
         if (raw.isBlank()) return
         val url = FormatUtils.extractUrls(raw).firstOrNull() ?: return
 
-        val settings = settingsViewModel.uiState.value
         val isKnownMediaLink = FormatUtils.isKnownMediaDomain(url)
-        if (forceFromTile || (settings.clipboardAutoDetect && isKnownMediaLink && url != lastAutoPastedClip)) {
+        if (forceFromTile) {
             lastAutoPastedClip = url
             clipboardSuggestionFlow.value = null
+            quickPasteSwitchEvent.value += 1
             homeViewModel.onPaste(url)
-        } else if (url != lastAutoPastedClip) {
+        } else if (isKnownMediaLink && url != lastAutoPastedClip) {
             clipboardSuggestionFlow.value = url
-            if (isKnownMediaLink && !settings.incognitoMode) {
+            if (!settings.incognitoMode) {
                 homeViewModel.prefetchUrl(url)
             }
         }
@@ -564,7 +622,7 @@ private fun StowNavItem(
                         )
                     }
                     Text(
-                        text = activeQueueCount.coerceAtMost(9).toString(),
+                        text = if (activeQueueCount > 9) "9+" else activeQueueCount.toString(),
                         style = MaterialTheme.typography.labelSmall,
                         color = if (selected) StowOnVermilion else StowInkOnDark
                     )

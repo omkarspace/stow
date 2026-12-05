@@ -1,12 +1,15 @@
 package com.cleansaver.app.util
 
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import androidx.core.content.FileProvider
 import com.cleansaver.app.data.local.DownloadedMediaEntity
 import com.cleansaver.app.domain.model.DownloadPreset
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.io.File
 
 @Serializable
 data class LibraryBackupEntry(
@@ -20,7 +23,10 @@ data class LibraryBackupEntry(
     val isFavorite: Boolean,
     val tag: String,
     val createdAtMs: Long,
-    val title: String = ""
+    val title: String = "",
+    val slideIndex: Int = 0,
+    val durationSec: Int = 0,
+    val fileSizeBytes: Long = 0L
 )
 
 @Serializable
@@ -107,24 +113,64 @@ object LibraryBackupManager {
         }
     }
 
+    private fun shareJsonViaFileProvider(
+        context: Context,
+        fileName: String,
+        subject: String,
+        chooserTitle: String,
+        jsonText: String
+    ) {
+        try {
+            val exportDir = File(context.cacheDir, "exports").apply { mkdirs() }
+            val outFile = File(exportDir, fileName)
+            outFile.writeText(jsonText)
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", outFile)
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "application/json"
+                putExtra(Intent.EXTRA_SUBJECT, subject)
+                putExtra(Intent.EXTRA_STREAM, uri)
+                clipData = ClipData.newRawUri(fileName, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            val chooser = Intent.createChooser(intent, chooserTitle).apply {
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(chooser)
+        } catch (_: Exception) {
+            // Safe text fallback only when payload is well under Android's 1MB Binder limit
+            if (jsonText.length < 200_000) {
+                runCatching {
+                    val intent = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_SUBJECT, subject)
+                        putExtra(Intent.EXTRA_TEXT, jsonText)
+                    }
+                    context.startActivity(Intent.createChooser(intent, chooserTitle))
+                }
+            }
+        }
+    }
+
     fun shareBackupJson(context: Context, items: List<DownloadedMediaEntity>) {
         val jsonText = exportToJson(items)
-        val intent = Intent(Intent.ACTION_SEND).apply {
-            type = "application/json"
-            putExtra(Intent.EXTRA_SUBJECT, "Stow Library Backup (${items.size} items)")
-            putExtra(Intent.EXTRA_TEXT, jsonText)
-        }
-        context.startActivity(Intent.createChooser(intent, "Export Stow Library JSON"))
+        shareJsonViaFileProvider(
+            context = context,
+            fileName = "stow_library_backup.json",
+            subject = "Stow Library Backup (${items.size} items)",
+            chooserTitle = "Export Stow Library JSON",
+            jsonText = jsonText
+        )
     }
 
     fun shareFullBackupJson(context: Context, settings: SettingsBackupPayload, items: List<DownloadedMediaEntity>) {
         val jsonText = exportFullBackupJson(settings, items)
-        val intent = Intent(Intent.ACTION_SEND).apply {
-            type = "application/json"
-            putExtra(Intent.EXTRA_SUBJECT, "Stow Full Backup (Settings + ${items.size} items)")
-            putExtra(Intent.EXTRA_TEXT, jsonText)
-        }
-        context.startActivity(Intent.createChooser(intent, "Export Stow Settings & History"))
+        shareJsonViaFileProvider(
+            context = context,
+            fileName = "stow_full_backup.json",
+            subject = "Stow Full Backup (Settings + ${items.size} items)",
+            chooserTitle = "Export Stow Settings & History",
+            jsonText = jsonText
+        )
     }
 
     private fun DownloadedMediaEntity.toBackupEntry() = LibraryBackupEntry(
@@ -138,6 +184,9 @@ object LibraryBackupManager {
         isFavorite = isFavorite,
         tag = tag,
         createdAtMs = createdAtMs,
-        title = title
+        title = title,
+        slideIndex = slideIndex,
+        durationSec = durationSec,
+        fileSizeBytes = fileSizeBytes
     )
 }

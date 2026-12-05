@@ -151,7 +151,12 @@ class UserPrefsRepositoryImpl(
     }
 
     override suspend fun setCustomAlbumName(albumName: String) {
-        val sanitized = albumName.trim().replace(ILLEGAL_FS_CHARS, "").take(48).ifBlank { "Stow" }
+        val sanitized = albumName.trim()
+            .replace(ILLEGAL_FS_CHARS, "")
+            .replace("..", "")
+            .trim('.', ' ')
+            .take(48)
+            .ifBlank { "Stow" }
         dataStore.edit { it[KEY_CUSTOM_ALBUM] = sanitized }
     }
 

@@ -19,14 +19,20 @@ import com.cleansaver.app.util.ExtractionLogger
 import com.cleansaver.app.util.NotificationHelper
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -110,10 +116,13 @@ class YtDlpEngine(
     private val speedRegex = Regex("""(\d+(?:\.\d+)?\s*[KMG]i?B/s)""", RegexOption.IGNORE_CASE)
     private val illegalFsChars = Regex("""[\\/:*?"<>|\r\n\t]""")
     private val updateMutex = Mutex()
+    private val activeExecutions = AtomicInteger(0)
     private val mediaInfoCache = ConcurrentHashMap<String, CachedMediaEntry>()
     private val inFlightFetches = ConcurrentHashMap<String, CompletableDeferred<Result<StowMediaInfo>>>()
     @Volatile
     private var sessionAutoHealed = false
+    @Volatile
+    private var ytDlpRetryInitialized = false
 
     private val cacheDir: File
         get() = File(context.cacheDir, "ytdlp_cache").apply { mkdirs() }
@@ -169,11 +178,13 @@ class YtDlpEngine(
         } catch (_: Exception) {}
     }
 
-    suspend fun clearEngineCache(): Long = withContext(Dispatchers.IO) {
+    suspend fun clearEngineCache(protectedTaskIds: Set<String> = emptySet()): Long = withContext(Dispatchers.IO) {
         mediaInfoCache.clear()
+        val protectedDirNames = protectedTaskIds.map { "stow_dl_$it" }.toSet()
         var freed = 0L
         try {
             context.cacheDir.listFiles()?.forEach { f ->
+                if (f.name in protectedDirNames) return@forEach
                 if (f.name.startsWith("stow_dl_") ||
                     f.name == "ytdlp_cache" ||
                     f.name == "ytdlp_info" ||
@@ -202,9 +213,22 @@ class YtDlpEngine(
     }
 
     suspend fun awaitYtDlpReady(timeoutMs: Long = 25_000L): Boolean {
-        return withTimeoutOrNull(timeoutMs) {
+        val ready = withTimeoutOrNull(timeoutMs) {
             CleanSaverApplication.ytDlpReady.await()
         } ?: false
+        if (ready || ytDlpRetryInitialized) return true
+        // Retry once if startup init failed transiently
+        return withContext(Dispatchers.IO) {
+            try {
+                com.yausername.youtubedl_android.YoutubeDL.getInstance().init(context.applicationContext)
+                ytDlpRetryInitialized = true
+                ExtractionLogger.log("YT-DLP", "YoutubeDL initialized on retry")
+                true
+            } catch (t: Throwable) {
+                ExtractionLogger.log("YT-DLP", "YoutubeDL retry init failed: ${t.message}")
+                false
+            }
+        }
     }
 
     suspend fun awaitFfmpegReady(timeoutMs: Long = 25_000L): Boolean {
@@ -213,16 +237,18 @@ class YtDlpEngine(
         } ?: false
     }
 
-    fun cancelFetch() {
+    fun cancelProcess(processId: String) {
         try {
-            YoutubeDL.getInstance().destroyProcessById(FETCH_PROCESS_ID)
+            YoutubeDL.getInstance().destroyProcessById(processId)
         } catch (_: Exception) {}
     }
 
+    fun cancelFetch() {
+        cancelProcess(FETCH_PROCESS_ID)
+    }
+
     fun cancelPrefetch() {
-        try {
-            YoutubeDL.getInstance().destroyProcessById(PREFETCH_PROCESS_ID)
-        } catch (_: Exception) {}
+        cancelProcess(PREFETCH_PROCESS_ID)
     }
 
     fun getCachedMediaInfo(url: String): StowMediaInfo? {
@@ -257,7 +283,6 @@ class YtDlpEngine(
         useFallbackYouTubeClient: Boolean = false
     ) {
         request.addOption("--cache-dir", cacheDir.absolutePath)
-        request.addOption("--no-check-certificates")
         request.addOption("--force-ipv4")
         request.addOption("--retries", "4")
         request.addOption("--fragment-retries", "4")
@@ -292,16 +317,29 @@ class YtDlpEngine(
                 addOption("--playlist-end", "50")
                 applyCommonOptions(this, url, prefs)
             }
-            val response = YoutubeDL.getInstance().execute(request, FETCH_PROCESS_ID)
+            val response = runTrackedExecution {
+                YoutubeDL.getInstance().execute(request, FETCH_PROCESS_ID)
+            }
             val playlistInfo = parsePlaylistInfoJson(response.out.orEmpty(), url)
             if (playlistInfo.entries.isEmpty()) {
                 return@withContext Result.failure(CustomThrowable(AppError.PostNotFound))
             }
             ExtractionLogger.log("YT-DLP", "Playlist resolved: ${playlistInfo.title} (${playlistInfo.entries.size} items)")
             Result.success(playlistInfo)
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (e: Exception) {
             ExtractionLogger.log("YT-DLP", "Playlist fetch error: ${e.message}")
             Result.failure(mapYtDlpError(e.message.orEmpty()))
+        }
+    }
+
+    private inline fun <T> runTrackedExecution(block: () -> T): T {
+        activeExecutions.incrementAndGet()
+        return try {
+            block()
+        } finally {
+            activeExecutions.decrementAndGet()
         }
     }
 
@@ -323,18 +361,28 @@ class YtDlpEngine(
         // Join an already in-flight fetch (e.g. from clipboard prefetch) instead of spawning a second Python process!
         inFlightFetches[cacheKey]?.let { existingDeferred ->
             ExtractionLogger.log("YT-DLP", "Joining in-flight fetch for $cacheKey")
-            return@withContext existingDeferred.await()
+            try {
+                return@withContext existingDeferred.await()
+            } catch (ce: CancellationException) {
+                // If only the joined prefetch was cancelled while *our* coroutine is still active, fall through and run our own fetch!
+                currentCoroutineContext().ensureActive()
+            }
         }
 
         val deferred = CompletableDeferred<Result<StowMediaInfo>>()
         val raceWinner = inFlightFetches.putIfAbsent(cacheKey, deferred)
         if (raceWinner != null) {
-            return@withContext raceWinner.await()
+            try {
+                return@withContext raceWinner.await()
+            } catch (ce: CancellationException) {
+                currentCoroutineContext().ensureActive()
+            }
         }
 
         val prefs = userPrefsRepository.getDownloadPrefsSnapshot()
 
         suspend fun runDump(useFallbackClient: Boolean): String {
+            currentCoroutineContext().ensureActive()
             val request = YoutubeDLRequest(url).apply {
                 addOption("--dump-single-json")
                 addOption("--skip-download")
@@ -347,26 +395,36 @@ class YtDlpEngine(
                 addOption("--extractor-retries", "2")
                 applyCommonOptions(this, url, prefs, useFallbackYouTubeClient = useFallbackClient)
             }
-            val resp = YoutubeDL.getInstance().execute(request, processId)
+            val resp = runTrackedExecution {
+                YoutubeDL.getInstance().execute(request, processId)
+            }
             return resp.out.orEmpty()
         }
 
-        val outcome = try {
+        var outcome: Result<StowMediaInfo>? = null
+        try {
             ExtractionLogger.log("YT-DLP", "Fetching info: $url")
             val rawOut = try {
                 runDump(useFallbackClient = false)
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (firstErr: Exception) {
+                currentCoroutineContext().ensureActive()
                 val msg = firstErr.message.orEmpty()
                 if (isYouTubeUrl(url) && isRetryableYouTubeError(msg)) {
                     ExtractionLogger.log("YT-DLP", "Fast client needed JS/fallback; retrying with EJS/QuickJS...")
                     try {
                         runDump(useFallbackClient = true)
+                    } catch (ce: CancellationException) {
+                        throw ce
                     } catch (secondErr: Exception) {
+                        currentCoroutineContext().ensureActive()
                         // Self-heal stale bundled yt-dlp once per session on YouTube extraction errors
                         if (!sessionAutoHealed && processId == FETCH_PROCESS_ID) {
                             sessionAutoHealed = true
                             ExtractionLogger.log("YT-DLP", "Auto-updating yt-dlp (NIGHTLY) and retrying YouTube fetch...")
                             val upd = updateEngine("NIGHTLY")
+                            currentCoroutineContext().ensureActive()
                             if (upd.isSuccess) {
                                 runDump(useFallbackClient = true)
                             } else {
@@ -382,9 +440,10 @@ class YtDlpEngine(
             }
 
             val parsedBase = parseMediaInfoJson(rawOut, url)
-            // Persist info JSON to cache so download() skips the slow second extraction via --load-info-json!
+            // Persist info JSON to cache (namespaced by platform) so download() skips slow second extraction via --load-info-json
+            val platformSafe = parsedBase.platform.replace(illegalFsChars, "_").lowercase().take(16).ifBlank { "media" }
             val safeId = parsedBase.id.replace(illegalFsChars, "_").take(40)
-            val savedJsonFile = File(infoCacheDir, "info_${safeId}.json")
+            val savedJsonFile = File(infoCacheDir, "info_${platformSafe}_${safeId}.json")
             val infoJsonPath = try {
                 val start = rawOut.indexOf('{')
                 val end = rawOut.lastIndexOf('}')
@@ -402,23 +461,33 @@ class YtDlpEngine(
                 infoJsonPath = infoJsonPath
             )
 
-            // Store in 10-minute in-memory LRU cache (bounded to 24 entries)
+            // Store in 10-minute in-memory LRU cache (bounded to 24 entries; delete evicted info JSON file)
             if (mediaInfoCache.size >= 24) {
-                val oldestKey = mediaInfoCache.entries.minByOrNull { it.value.cachedAtMs }?.key
-                oldestKey?.let { mediaInfoCache.remove(it) }
+                val oldestEntry = mediaInfoCache.entries.minByOrNull { it.value.cachedAtMs }
+                if (oldestEntry != null) {
+                    mediaInfoCache.remove(oldestEntry.key)
+                    oldestEntry.value.info.infoJsonPath?.let { oldPath ->
+                        runCatching { File(oldPath).delete() }
+                    }
+                }
             }
             mediaInfoCache[cacheKey] = CachedMediaEntry(mediaInfo, System.currentTimeMillis())
 
             ExtractionLogger.log("YT-DLP", "Resolved: ${mediaInfo.title} (${mediaInfo.platform}, ${mediaInfo.videoFormats.size} video opts)")
-            Result.success(mediaInfo)
+            outcome = Result.success(mediaInfo)
+        } catch (ce: CancellationException) {
+            deferred.cancel(ce)
+            throw ce
         } catch (e: Exception) {
             ExtractionLogger.log("YT-DLP", "Fetch error: ${e.message}")
-            Result.failure(mapYtDlpError(e.message.orEmpty()))
+            outcome = Result.failure(mapYtDlpError(e.message.orEmpty()))
         } finally {
             inFlightFetches.remove(cacheKey, deferred)
+            if (!deferred.isCompleted) {
+                deferred.complete(outcome ?: Result.failure(CustomThrowable(AppError.Unknown("Fetch aborted"))))
+            }
         }
-        deferred.complete(outcome)
-        outcome
+        outcome ?: Result.failure(CustomThrowable(AppError.Unknown("Fetch aborted")))
     }
 
     suspend fun download(
@@ -435,7 +504,10 @@ class YtDlpEngine(
         if (!awaitYtDlpReady()) {
             return@withContext Result.failure(CustomThrowable(AppError.EngineNotReady))
         }
-        awaitFfmpegReady()
+        val ffmpegOk = awaitFfmpegReady()
+        if (!ffmpegOk && (format.isAudio || !format.trimSection.isNullOrBlank())) {
+            ExtractionLogger.log("YT-DLP", "Warning: FFmpeg not initialized; audio conversion/trim may fail")
+        }
 
         val prefs = userPrefsRepository.getDownloadPrefsSnapshot()
         if (prefs.wifiOnly && !mediaStoreWriter.isOnWifi()) {
@@ -539,11 +611,12 @@ class YtDlpEngine(
                     if (value != null) addOption(flag, value) else addOption(flag)
                 }
 
-                // Opt-in Aria2c for non-YouTube hosts only — NO inner quotes (ProcessBuilder has no shell!)
+                // Opt-in Aria2c for non-YouTube hosts only — skip when trimming (--download-sections needs FFmpeg)
                 if (prefs.useAria2c &&
                     CleanSaverApplication.isAria2cReady.get() &&
                     !isYouTubeUrl(mediaInfo.sourceUrl) &&
                     !mediaInfo.isLive &&
+                    format.trimSection.isNullOrBlank() &&
                     !mediaInfo.sourceUrl.contains(".m3u8", ignoreCase = true)
                 ) {
                     addOption("--downloader", "libaria2c.so")
@@ -592,27 +665,29 @@ class YtDlpEngine(
         var currentPhase = ""
 
         fun executeRequest(request: YoutubeDLRequest) {
-            YoutubeDL.getInstance().execute(request, taskId) { progress, etaInSeconds, line ->
-                val detectedPhase = detectPhaseFromLine(line)
-                if (detectedPhase != null) {
-                    currentPhase = detectedPhase
+            runTrackedExecution {
+                YoutubeDL.getInstance().execute(request, taskId) { progress, etaInSeconds, line ->
+                    val detectedPhase = detectPhaseFromLine(line)
+                    if (detectedPhase != null) {
+                        currentPhase = detectedPhase
+                    }
+                    val pct = if (progress >= 0f) {
+                        val p = progress.toInt().coerceIn(0, 100)
+                        lastValidPercent = p
+                        p
+                    } else {
+                        lastValidPercent
+                    }
+                    val speed = speedRegex.find(line)?.groupValues?.getOrNull(1) ?: ""
+                    onProgress(pct, speed, etaInSeconds, currentPhase)
+                    NotificationHelper.notifyTaskProgress(
+                        context = context,
+                        taskId = taskId,
+                        fileName = mediaInfo.title.take(36),
+                        percent = pct,
+                        speed = if (currentPhase.isNotBlank()) currentPhase else speed
+                    )
                 }
-                val pct = if (progress >= 0f) {
-                    val p = progress.toInt().coerceIn(0, 100)
-                    lastValidPercent = p
-                    p
-                } else {
-                    lastValidPercent
-                }
-                val speed = speedRegex.find(line)?.groupValues?.getOrNull(1) ?: ""
-                onProgress(pct, speed, etaInSeconds, currentPhase)
-                NotificationHelper.notifyTaskProgress(
-                    context = context,
-                    taskId = taskId,
-                    fileName = mediaInfo.title.take(36),
-                    percent = pct,
-                    speed = if (currentPhase.isNotBlank()) currentPhase else speed
-                )
             }
         }
 
@@ -626,7 +701,13 @@ class YtDlpEngine(
                         useFallbackYouTubeClient = false
                     )
                 )
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (firstErr: Exception) {
+                // Never wipe .part files or auto-restart if this download was paused or cancelled!
+                if (shouldPreserveTempDir() || !currentCoroutineContext().isActive) {
+                    throw firstErr
+                }
                 val msg = firstErr.message.orEmpty()
                 val postProcFailed = msg.contains("Postprocessing", ignoreCase = true) ||
                     msg.contains("EmbedThumbnail", ignoreCase = true) ||
@@ -714,7 +795,7 @@ class YtDlpEngine(
 
             val entity = DownloadedMediaEntity(
                 shortcode = mediaInfo.id,
-                slideIndex = 0,
+                slideIndex = if (format.isSubtitleOnly) -1 else 0,
                 mediaType = mediaType.name,
                 mediaStoreUri = published.mediaStoreUri,
                 fileName = published.fileName,
@@ -728,13 +809,14 @@ class YtDlpEngine(
                 platform = mediaInfo.platform.uppercase()
             )
             if (!isIncognito) {
-                downloadedMediaDao.upsert(entity)
+                downloadedMediaDao.upsertPreservingMeta(entity)
             }
 
-            val mime = when (mediaType) {
-                MediaType.VIDEO -> "video/*"
-                MediaType.AUDIO -> "audio/*"
-                MediaType.IMAGE -> "image/*"
+            val mime = when {
+                format.isSubtitleOnly -> "text/plain"
+                mediaType == MediaType.VIDEO -> "video/*"
+                mediaType == MediaType.AUDIO -> "audio/*"
+                else -> "image/*"
             }
             NotificationHelper.notifyTaskCompleted(context, taskId, mediaInfo.title.take(40), published.mediaStoreUri, mime)
             ExtractionLogger.log(
@@ -742,6 +824,9 @@ class YtDlpEngine(
                 "Saved ${published.fileName} (${formatFileSize(published.fileSize)})${if (isIncognito) " [incognito]" else ""}"
             )
             Result.success(entity)
+        } catch (ce: CancellationException) {
+            NotificationHelper.cancelTaskProgress(context, taskId)
+            throw ce
         } catch (e: Exception) {
             NotificationHelper.cancelTaskProgress(context, taskId)
             ExtractionLogger.log("YT-DLP", "Download failed: ${e.message}")
@@ -785,6 +870,11 @@ class YtDlpEngine(
             return@withContext null
         }
 
+        if (activeExecutions.get() > 0) {
+            ExtractionLogger.log("YT-DLP", "Deferring background auto-update while engine is busy")
+            return@withContext null
+        }
+
         ExtractionLogger.log("YT-DLP", "Background auto-update starting (current=${currentVersion ?: "bundled"}, stale=$staleVersion)")
         val result = updateEngine(channelName = null)
         if (result.isSuccess) {
@@ -796,6 +886,12 @@ class YtDlpEngine(
     suspend fun updateEngine(channelName: String? = null): Result<String> = withContext(Dispatchers.IO) {
         awaitYtDlpReady()
         updateMutex.withLock {
+            // Briefly wait for any in-flight YoutubeDL execution to finish before replacing binary on disk
+            var waitedMs = 0L
+            while (activeExecutions.get() > 0 && waitedMs < 10_000L) {
+                delay(250L)
+                waitedMs += 250L
+            }
             try {
                 val resolvedChannel = (channelName ?: userPrefsRepository.getDownloadPrefsSnapshot().ytDlpChannel).uppercase()
                 val channel = when (resolvedChannel) {
@@ -814,6 +910,8 @@ class YtDlpEngine(
                 }
                 ExtractionLogger.log("YT-DLP", msg)
                 Result.success(msg)
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (e: Exception) {
                 ExtractionLogger.log("YT-DLP", "Update failed: ${e.message}")
                 Result.failure(e)
@@ -1256,6 +1354,32 @@ class YtDlpEngine(
             return "*$from-$to"
         }
 
+        private val BLOCKED_EXTRA_FLAGS = setOf(
+            "--exec",
+            "--exec-before-download",
+            "--config-locations",
+            "--config-location",
+            "--batch-file",
+            "-a",
+            "--cookies",
+            "--cookies-from-browser",
+            "--paths",
+            "-p",
+            "-o",
+            "--output",
+            "--load-info-json",
+            "--write-info-json",
+            "--plugin-dirs",
+            "--use-postprocessor",
+            "--netrc-location",
+            "--print-to-file",
+            "--dump-pages",
+            "--no-check-certificates",
+            "--no-check-certificate"
+        )
+
+        private val NEGATIVE_VALUE_REGEX = Regex("""^-\d+(?::\d+)*(?:-\d*)?$""")
+
         fun parseExtraArgs(raw: String): List<Pair<String, String?>> {
             val tokens = Regex("""[^\s"']+|"([^"]*)"|'([^']*)'""")
                 .findAll(raw.trim())
@@ -1268,13 +1392,24 @@ class YtDlpEngine(
             while (i < tokens.size) {
                 val tok = tokens[i]
                 if (tok.startsWith("-")) {
-                    val next = tokens.getOrNull(i + 1)
-                    if (next != null && !next.startsWith("-")) {
-                        result.add(tok to next)
-                        i += 2
-                    } else {
-                        result.add(tok to null)
+                    // Handle --flag=value inline syntax as well as --flag value
+                    val eqIdx = tok.indexOf('=')
+                    val flagName = if (eqIdx > 0) tok.substring(0, eqIdx) else tok
+                    val inlineVal = if (eqIdx > 0) tok.substring(eqIdx + 1) else null
+                    val isBlocked = flagName.lowercase() in BLOCKED_EXTRA_FLAGS
+                    if (inlineVal != null) {
+                        if (!isBlocked) result.add(flagName to inlineVal)
                         i += 1
+                    } else {
+                        val next = tokens.getOrNull(i + 1)
+                        val nextIsValue = next != null && (!next.startsWith("-") || NEGATIVE_VALUE_REGEX.matches(next))
+                        if (nextIsValue) {
+                            if (!isBlocked) result.add(flagName to next)
+                            i += 2
+                        } else {
+                            if (!isBlocked) result.add(flagName to null)
+                            i += 1
+                        }
                     }
                 } else {
                     i += 1

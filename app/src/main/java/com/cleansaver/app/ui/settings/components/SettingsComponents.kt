@@ -1,5 +1,6 @@
 package com.cleansaver.app.ui.settings.components
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -86,7 +87,12 @@ fun <T> SettingsChipGroup(
     )
     Text(label, style = MaterialTheme.typography.bodySmall, color = StowInkMutedOnDark)
     Spacer(modifier = Modifier.height(6.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
         options.forEach { (value, text) ->
             val selected = selectedValue == value
             FilterChip(
@@ -166,17 +172,17 @@ fun SettingsNetworkAuditDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "Stow makes ZERO network calls on startup and includes ZERO analytics, ads, Firebase, or Play Services.",
+                    text = "Stow includes ZERO analytics, ads, Firebase, or Play Services, and never sends your links or cookies to any third-party proxy.",
                     style = MaterialTheme.typography.bodySmall,
                     color = StowInkOnDark
                 )
                 Text(
-                    text = "• Media downloads: Direct from your device to the exact URL you paste or share (your own IP, no proxy server).",
+                    text = "• Media downloads: Direct from your device to the exact URL you paste or share (optional clipboard prefetch only when Auto-Detect is ON and Incognito is OFF).",
                     style = MaterialTheme.typography.bodySmall,
                     color = StowInkMutedOnDark
                 )
                 Text(
-                    text = "• Update yt-dlp (manual button only): Downloads official yt-dlp binary from GitHub.",
+                    text = "• yt-dlp engine updates: Checks GitHub Releases at most once every 24 hours (or when you tap Update) to keep YouTube/social extractors fresh.",
                     style = MaterialTheme.typography.bodySmall,
                     color = StowInkMutedOnDark
                 )

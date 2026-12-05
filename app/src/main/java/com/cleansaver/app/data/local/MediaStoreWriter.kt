@@ -11,29 +11,32 @@ import android.os.BatteryManager
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import com.cleansaver.app.core.config.AppConfig
+import com.cleansaver.app.core.util.FormatUtils
 import com.cleansaver.app.domain.model.AppError
 import com.cleansaver.app.domain.model.CustomThrowable
 import com.cleansaver.app.domain.model.MediaCandidate
 import com.cleansaver.app.domain.model.MediaType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
-import java.io.InputStream
-import java.io.OutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.UUID
 
 data class SavedFileMeta(val mediaStoreUri: String, val fileName: String, val fileSize: Long)
 
 data class SaveOptions(
     val wifiOnly: Boolean = false,
     val fileNamingPattern: String = "DEFAULT", // "DEFAULT" | "CREATOR_DATE"
+    val filenameTemplate: String = "{title}",
     val albumName: String = "Stow",
     val customOutputTreeUri: String = ""
 )
@@ -45,19 +48,63 @@ class MediaStoreWriter(
     companion object {
         private const val CDN_USER_AGENT = AppConfig.MOBILE_BROWSER_USER_AGENT
 
-        fun buildFileName(candidate: MediaCandidate, pattern: String): String {
-            val extension = when (candidate.mediaType) {
+        internal fun detectImageExtension(url: String, contentType: String? = null): Pair<String, String> {
+            val ct = contentType.orEmpty().lowercase(Locale.US)
+            val cleanUrl = url.substringBefore('?').lowercase(Locale.US)
+            return when {
+                ct.contains("image/gif") || cleanUrl.endsWith(".gif") -> "gif" to "image/gif"
+                ct.contains("image/png") || cleanUrl.endsWith(".png") -> "png" to "image/png"
+                ct.contains("image/webp") || cleanUrl.endsWith(".webp") -> "webp" to "image/webp"
+                else -> "jpg" to "image/jpeg"
+            }
+        }
+
+        internal fun refererForUrl(url: String): String? {
+            val lower = url.lowercase(Locale.US)
+            return when {
+                lower.contains("cdninstagram.com") || lower.contains("instagram.com") || lower.contains("fbcdn.net") ->
+                    "https://www.instagram.com/"
+                lower.contains("tiktokcdn") || lower.contains("tiktok.com") ->
+                    "https://www.tiktok.com/"
+                lower.contains("pinimg.com") || lower.contains("pinterest.com") ->
+                    "https://www.pinterest.com/"
+                else -> null
+            }
+        }
+
+        fun buildFileName(
+            candidate: MediaCandidate,
+            pattern: String,
+            template: String = "{title}",
+            extOverride: String? = null
+        ): String {
+            val extension = extOverride ?: when (candidate.mediaType) {
                 MediaType.VIDEO -> "mp4"
-                MediaType.IMAGE -> "jpg"
+                MediaType.IMAGE -> detectImageExtension(candidate.downloadUrl).first
                 MediaType.AUDIO -> "m4a"
             }
+            val creator = candidate.creatorHandle
+                ?.replace(Regex("[^A-Za-z0-9._-]"), "")
+                ?.take(24)
+                ?.takeIf { it.isNotBlank() }
+                ?: candidate.platform.displayName
+            val date = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
+            val titlePart = FormatUtils.sanitizeFileName(
+                candidate.caption?.take(40).orEmpty().ifBlank { "${candidate.shortcode}_${candidate.slideIndex}" },
+                48
+            ).ifBlank { "${candidate.shortcode}_${candidate.slideIndex}" }
+            val slideSuffix = if (candidate.slideIndex > 0) "_${candidate.slideIndex}" else ""
+
+            if (template.isNotBlank() && template != "{title}") {
+                val base = when (template.uppercase(Locale.US)) {
+                    "CREATOR_TITLE" -> "${creator}_${titlePart}$slideSuffix"
+                    "DATE_TITLE" -> "${date}_${titlePart}$slideSuffix"
+                    "SITE_CREATOR" -> "${candidate.platform.displayName}_${creator}_${candidate.shortcode}$slideSuffix"
+                    else -> "Stow_${candidate.shortcode}_${candidate.slideIndex}"
+                }
+                return "${FormatUtils.sanitizeFileName(base, 72)}.$extension"
+            }
             if (pattern == "CREATOR_DATE") {
-                val creator = candidate.creatorHandle
-                    ?.replace(Regex("[^A-Za-z0-9._-]"), "")
-                    ?.take(24)
-                    ?.takeIf { it.isNotBlank() }
-                    ?: candidate.platform.displayName
-                val date = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
                 return "${creator}_${date}_${candidate.shortcode}_${candidate.slideIndex}.$extension"
             }
             return "Stow_${candidate.shortcode}_${candidate.slideIndex}.$extension"
@@ -145,22 +192,33 @@ class MediaStoreWriter(
 
         // If user selected a custom SAF output folder (e.g. SD card), try writing there first
         if (options.customOutputTreeUri.isNotBlank()) {
+            var createdUri: Uri? = null
             try {
                 val treeUri = Uri.parse(options.customOutputTreeUri)
                 val parentDocUri = DocumentsContract.buildDocumentUriUsingTree(
                     treeUri,
                     DocumentsContract.getTreeDocumentId(treeUri)
                 )
-                val createdUri = DocumentsContract.createDocument(resolver, parentDocUri, mimeType, fileName)
+                createdUri = DocumentsContract.createDocument(resolver, parentDocUri, mimeType, fileName)
                 if (createdUri != null) {
                     FileInputStream(sourceFile).use { input ->
                         resolver.openOutputStream(createdUri)?.use { output ->
-                            input.copyTo(output, bufferSize = 256 * 1024)
+                            val buf = ByteArray(128 * 1024)
+                            var r: Int
+                            while (input.read(buf).also { r = it } != -1) {
+                                currentCoroutineContext().ensureActive()
+                                output.write(buf, 0, r)
+                            }
+                            output.flush()
                         } ?: throw IllegalStateException("Failed to open SAF output stream")
                     }
                     return@withContext Result.success(SavedFileMeta(createdUri.toString(), fileName, sourceFile.length()))
                 }
+            } catch (ce: CancellationException) {
+                createdUri?.let { runCatching { DocumentsContract.deleteDocument(resolver, it) } }
+                throw ce
             } catch (_: Exception) {
+                createdUri?.let { runCatching { DocumentsContract.deleteDocument(resolver, it) } }
                 // Fall back gracefully to MediaStore if SAF grant was revoked or SD card unmounted
             }
         }
@@ -206,108 +264,136 @@ class MediaStoreWriter(
         }
 
         val isVideo = candidate.mediaType == MediaType.VIDEO
-        val collection: Uri = if (isVideo) {
-            MediaStore.Video.Media.EXTERNAL_CONTENT_URI
-        } else {
-            MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-        }
-
-        val album = options.albumName.ifBlank { "Stow" }
-        val fileName = buildFileName(candidate, options.fileNamingPattern)
-        val relativePath = if (isVideo) "Movies/$album" else "Pictures/$album"
-        val mimeType = if (isVideo) "video/mp4" else "image/jpeg"
-
-        val contentValues = ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
-            put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
-            put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
-            put(MediaStore.MediaColumns.IS_PENDING, 1)
-        }
-
         val contentResolver = context.contentResolver
-        val pendingUri = contentResolver.insert(collection, contentValues)
-            ?: return@withContext Result.failure(IllegalStateException("Failed to create MediaStore entry"))
-
-        var inputStream: InputStream? = null
-        var outputStream: OutputStream? = null
+        var pendingUri: Uri? = null
+        val tempSafFile = if (options.customOutputTreeUri.isNotBlank()) {
+            File(context.cacheDir, "cs_dl_${UUID.randomUUID().toString().take(8)}.tmp")
+        } else null
 
         try {
-            val request = Request.Builder()
+            val reqBuilder = Request.Builder()
                 .url(candidate.downloadUrl)
                 .header("User-Agent", CDN_USER_AGENT)
-                .header("Referer", "https://www.instagram.com/")
-                .build()
+            refererForUrl(candidate.downloadUrl)?.let { reqBuilder.header("Referer", it) }
+            val request = reqBuilder.build()
 
             okHttpClient.newCall(request).execute().use { response ->
+                currentCoroutineContext().ensureActive()
                 if (!response.isSuccessful) {
                     throw IllegalStateException("HTTP server returned error code: ${response.code}")
                 }
 
-                val contentType = response.header("Content-Type").orEmpty().lowercase()
+                val contentType = response.header("Content-Type").orEmpty().lowercase(Locale.US)
                 if (isVideo && (contentType.startsWith("image/") || contentType.startsWith("text/html"))) {
                     throw IllegalStateException("Expected video stream but received $contentType")
                 }
 
+                val (ext, mimeType) = if (isVideo) {
+                    "mp4" to "video/mp4"
+                } else {
+                    detectImageExtension(candidate.downloadUrl, contentType)
+                }
+                val fileName = buildFileName(candidate, options.fileNamingPattern, options.filenameTemplate, ext)
                 val body = response.body ?: throw IllegalStateException("Response body is null")
                 val totalBytes = body.contentLength()
-                inputStream = body.byteStream()
-                outputStream = contentResolver.openOutputStream(pendingUri)
-                    ?: throw IllegalStateException("Failed to open output stream for URI: $pendingUri")
-
                 val buffer = ByteArray(16384)
                 var bytesReadTotal = 0L
-                var read: Int
                 var lastReportedPercent = -1
 
-                while (inputStream!!.read(buffer).also { read = it } != -1) {
-                    outputStream!!.write(buffer, 0, read)
-                    bytesReadTotal += read
-
-                    if (totalBytes > 0) {
-                        val percent = ((bytesReadTotal * 100) / totalBytes).toInt().coerceIn(0, 100)
-                        if (percent != lastReportedPercent) {
-                            lastReportedPercent = percent
-                            onProgress(bytesReadTotal, totalBytes, percent)
+                if (tempSafFile != null) {
+                    body.byteStream().use { input ->
+                        FileOutputStream(tempSafFile).use { output ->
+                            var read: Int
+                            while (input.read(buffer).also { read = it } != -1) {
+                                currentCoroutineContext().ensureActive()
+                                output.write(buffer, 0, read)
+                                bytesReadTotal += read
+                                if (totalBytes > 0) {
+                                    val percent = ((bytesReadTotal * 100) / totalBytes).toInt().coerceIn(0, 100)
+                                    if (percent != lastReportedPercent) {
+                                        lastReportedPercent = percent
+                                        onProgress(bytesReadTotal, totalBytes, percent)
+                                    }
+                                } else if (bytesReadTotal % (64 * 1024) < 16384) {
+                                    onProgress(bytesReadTotal, -1L, 0)
+                                }
+                            }
+                            output.flush()
                         }
-                    } else if (bytesReadTotal % (64 * 1024) < 16384) {
-                        onProgress(bytesReadTotal, -1L, 0)
                     }
+                    return@withContext publishLocalFile(tempSafFile, fileName, candidate.mediaType, options)
                 }
-                outputStream!!.flush()
+
+                val collection: Uri = if (isVideo) {
+                    MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                } else {
+                    MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                }
+                val album = options.albumName.ifBlank { "Stow" }
+                val relativePath = if (isVideo) "Movies/$album" else "Pictures/$album"
+                val contentValues = ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+                    put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
+                    put(MediaStore.MediaColumns.IS_PENDING, 1)
+                }
+                pendingUri = contentResolver.insert(collection, contentValues)
+                    ?: throw IllegalStateException("Failed to create MediaStore entry")
+
+                // Write and CLOSE outputStream BEFORE marking IS_PENDING = 0 (required for Android 11-15 FUSE)
+                body.byteStream().use { input ->
+                    contentResolver.openOutputStream(pendingUri!!)?.use { output ->
+                        var read: Int
+                        while (input.read(buffer).also { read = it } != -1) {
+                            currentCoroutineContext().ensureActive()
+                            output.write(buffer, 0, read)
+                            bytesReadTotal += read
+
+                            if (totalBytes > 0) {
+                                val percent = ((bytesReadTotal * 100) / totalBytes).toInt().coerceIn(0, 100)
+                                if (percent != lastReportedPercent) {
+                                    lastReportedPercent = percent
+                                    onProgress(bytesReadTotal, totalBytes, percent)
+                                }
+                            } else if (bytesReadTotal % (64 * 1024) < 16384) {
+                                onProgress(bytesReadTotal, -1L, 0)
+                            }
+                        }
+                        output.flush()
+                    } ?: throw IllegalStateException("Failed to open output stream for URI: $pendingUri")
+                }
 
                 val publishValues = ContentValues().apply {
                     put(MediaStore.MediaColumns.IS_PENDING, 0)
                 }
-                contentResolver.update(pendingUri, publishValues, null, null)
+                contentResolver.update(pendingUri!!, publishValues, null, null)
 
                 Result.success(SavedFileMeta(pendingUri.toString(), fileName, bytesReadTotal))
             }
         } catch (e: Throwable) {
-            try { contentResolver.delete(pendingUri, null, null) } catch (_: Exception) {}
+            pendingUri?.let { try { contentResolver.delete(it, null, null) } catch (_: Exception) {} }
             if (e is CancellationException) throw e
             Result.failure(e)
         } finally {
-            try { inputStream?.close() } catch (_: Exception) {}
-            try { outputStream?.close() } catch (_: Exception) {}
+            tempSafFile?.let { runCatching { it.delete() } }
         }
     }
 
-    private fun downloadAndExtractAudio(
+    private suspend fun downloadAndExtractAudio(
         candidate: MediaCandidate,
         options: SaveOptions,
         onProgress: (bytesRead: Long, totalBytes: Long, percent: Int) -> Unit
     ): Result<SavedFileMeta> {
-        val tempMp4 = File(context.cacheDir, "cs_tmp_${System.currentTimeMillis()}.mp4")
-        val tempM4a = File(context.cacheDir, "cs_tmp_${System.currentTimeMillis()}.m4a")
-        val contentResolver = context.contentResolver
-        var pendingUri: Uri? = null
+        val uid = UUID.randomUUID().toString().take(8)
+        val tempMp4 = File(context.cacheDir, "cs_tmp_$uid.mp4")
+        val tempM4a = File(context.cacheDir, "cs_tmp_$uid.m4a")
 
         return try {
-            val request = Request.Builder()
+            val reqBuilder = Request.Builder()
                 .url(candidate.downloadUrl)
                 .header("User-Agent", CDN_USER_AGENT)
-                .header("Referer", "https://www.instagram.com/")
-                .build()
+            refererForUrl(candidate.downloadUrl)?.let { reqBuilder.header("Referer", it) }
+            val request = reqBuilder.build()
 
             okHttpClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
@@ -323,10 +409,10 @@ class MediaStoreWriter(
                     FileOutputStream(tempMp4).use { output ->
                         var read: Int
                         while (input.read(buffer).also { read = it } != -1) {
+                            currentCoroutineContext().ensureActive()
                             output.write(buffer, 0, read)
                             bytesReadTotal += read
                             if (totalBytes > 0) {
-                                // Reserve 0..85% for download, 85..100% for audio remux
                                 val percent = ((bytesReadTotal * 85) / totalBytes).toInt().coerceIn(0, 85)
                                 if (percent != lastPercent) {
                                     lastPercent = percent
@@ -338,40 +424,20 @@ class MediaStoreWriter(
                 }
             }
 
+            currentCoroutineContext().ensureActive()
             val extracted = AudioTrackExtractor.extractAudioToM4a(tempMp4, tempM4a)
             if (!extracted) {
                 throw IllegalStateException("No compatible audio track found in video")
             }
             onProgress(tempM4a.length(), tempM4a.length(), 95)
 
-            val album = options.albumName.ifBlank { "Stow" }
-            val fileName = buildFileName(candidate, options.fileNamingPattern)
-            val contentValues = ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
-                put(MediaStore.MediaColumns.MIME_TYPE, "audio/mp4")
-                put(MediaStore.MediaColumns.RELATIVE_PATH, "Music/$album")
-                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            val fileName = buildFileName(candidate, options.fileNamingPattern, options.filenameTemplate, "m4a")
+            val published = publishLocalFile(tempM4a, fileName, MediaType.AUDIO, options)
+            if (published.isSuccess) {
+                onProgress(tempM4a.length(), tempM4a.length(), 100)
             }
-            pendingUri = contentResolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, contentValues)
-                ?: throw IllegalStateException("Failed to create audio MediaStore entry")
-
-            FileInputStream(tempM4a).use { input ->
-                contentResolver.openOutputStream(pendingUri!!)?.use { output ->
-                    input.copyTo(output)
-                } ?: throw IllegalStateException("Failed to open audio output stream")
-            }
-
-            contentResolver.update(
-                pendingUri!!,
-                ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) },
-                null,
-                null
-            )
-            onProgress(tempM4a.length(), tempM4a.length(), 100)
-
-            Result.success(SavedFileMeta(pendingUri.toString(), fileName, tempM4a.length()))
+            published
         } catch (e: Throwable) {
-            pendingUri?.let { try { contentResolver.delete(it, null, null) } catch (_: Exception) {} }
             if (e is CancellationException) throw e
             Result.failure(e)
         } finally {
@@ -380,17 +446,15 @@ class MediaStoreWriter(
         }
     }
 
-    private fun downloadAndMuxDashVideo(
+    private suspend fun downloadAndMuxDashVideo(
         candidate: MediaCandidate,
         options: SaveOptions,
         onProgress: (bytesRead: Long, totalBytes: Long, percent: Int) -> Unit
     ): Result<SavedFileMeta> {
-        val ts = System.currentTimeMillis()
-        val tempVideo = File(context.cacheDir, "cs_vid_$ts.mp4")
-        val tempAudio = File(context.cacheDir, "cs_aud_$ts.mp4")
-        val tempMuxed = File(context.cacheDir, "cs_mux_$ts.mp4")
-        val contentResolver = context.contentResolver
-        var pendingUri: Uri? = null
+        val uid = UUID.randomUUID().toString().take(8)
+        val tempVideo = File(context.cacheDir, "cs_vid_$uid.mp4")
+        val tempAudio = File(context.cacheDir, "cs_aud_$uid.mp4")
+        val tempMuxed = File(context.cacheDir, "cs_mux_$uid.mp4")
 
         return try {
             // 1. Download video stream (0..75%)
@@ -406,6 +470,7 @@ class MediaStoreWriter(
                     FileOutputStream(tempVideo).use { out ->
                         var r: Int
                         while (input.read(buf).also { r = it } != -1) {
+                            currentCoroutineContext().ensureActive()
                             out.write(buf, 0, r)
                             readTotal += r
                             if (total > 0) {
@@ -427,6 +492,7 @@ class MediaStoreWriter(
                 candidate.audioUrl?.replace("DASH_AUDIO_128.mp4", "DASH_audio.mp4")
             ).distinct()
             for (aUrl in audioUrls) {
+                currentCoroutineContext().ensureActive()
                 try {
                     val audReq = Request.Builder().url(aUrl).header("User-Agent", CDN_USER_AGENT).build()
                     okHttpClient.newCall(audReq).execute().use { resp ->
@@ -438,6 +504,8 @@ class MediaStoreWriter(
                         }
                     }
                     if (hasAudio) break
+                } catch (ce: CancellationException) {
+                    throw ce
                 } catch (_: Exception) {}
             }
             onProgress(tempVideo.length(), tempVideo.length(), 88)
@@ -449,33 +517,13 @@ class MediaStoreWriter(
                 tempVideo
             }
 
-            val album = options.albumName.ifBlank { "Stow" }
-            val fileName = buildFileName(candidate, options.fileNamingPattern)
-            val values = ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
-                put(MediaStore.MediaColumns.MIME_TYPE, "video/mp4")
-                put(MediaStore.MediaColumns.RELATIVE_PATH, "Movies/$album")
-                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            val fileName = buildFileName(candidate, options.fileNamingPattern, options.filenameTemplate, "mp4")
+            val published = publishLocalFile(finalFile, fileName, MediaType.VIDEO, options)
+            if (published.isSuccess) {
+                onProgress(finalFile.length(), finalFile.length(), 100)
             }
-            pendingUri = contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
-                ?: throw IllegalStateException("Failed to create MediaStore video entry")
-
-            FileInputStream(finalFile).use { input ->
-                contentResolver.openOutputStream(pendingUri!!)?.use { out ->
-                    input.copyTo(out)
-                } ?: throw IllegalStateException("Failed to open video output stream")
-            }
-
-            contentResolver.update(
-                pendingUri!!,
-                ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) },
-                null,
-                null
-            )
-            onProgress(finalFile.length(), finalFile.length(), 100)
-            Result.success(SavedFileMeta(pendingUri.toString(), fileName, finalFile.length()))
+            published
         } catch (e: Throwable) {
-            pendingUri?.let { try { contentResolver.delete(it, null, null) } catch (_: Exception) {} }
             if (e is CancellationException) throw e
             Result.failure(e)
         } finally {

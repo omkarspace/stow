@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -93,9 +94,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.cleansaver.app.core.util.AndroidIntentHelper
+import com.cleansaver.app.core.util.FormatUtils
 import com.cleansaver.app.core.util.StowHaptics
 import com.cleansaver.app.data.local.DownloadedMediaEntity
 import com.cleansaver.app.ui.components.MediaPreviewDialog
@@ -110,6 +113,7 @@ import com.cleansaver.app.ui.theme.ErrorRedDark
 import com.cleansaver.app.ui.theme.StowInkMutedOnDark
 import com.cleansaver.app.ui.theme.StowInkOnDark
 import com.cleansaver.app.ui.theme.StowLavender
+import com.cleansaver.app.ui.theme.StowOnVermilion
 import com.cleansaver.app.ui.theme.StowPineDark
 import com.cleansaver.app.ui.theme.StowPineElevated
 import com.cleansaver.app.ui.theme.StowPineMuted
@@ -124,16 +128,18 @@ fun LibraryScreen(
     snackbarHostState: SnackbarHostState,
     onRedownloadUrl: (String) -> Unit = {},
     onOpenSettings: () -> Unit = {},
-    onPlayAudio: ((DownloadedMediaEntity) -> Unit)? = null
+    onPlayAudio: ((DownloadedMediaEntity) -> Unit)? = null,
+    bottomBarPadding: Dp = 112.dp
 ) {
     val state by viewModel.uiState.collectAsState()
+    val searchQuery by viewModel.searchQuery.collectAsState()
+    val pendingDeleteIds by viewModel.pendingDeleteIds.collectAsState()
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
 
     var previewItem by remember { mutableStateOf<DownloadedMediaEntity?>(null) }
     var actionSheetItem by remember { mutableStateOf<DownloadedMediaEntity?>(null) }
-    var pendingDeleteIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var itemToTag by remember { mutableStateOf<DownloadedMediaEntity?>(null) }
     var showBulkDeleteConfirm by remember { mutableStateOf(false) }
     var showSortMenu by remember { mutableStateOf(false) }
@@ -143,20 +149,15 @@ fun LibraryScreen(
         state.items.filterNot { pendingDeleteIds.contains(it.id) }
     }
     val inSelectionMode = state.selectedIds.isNotEmpty()
-    val smartPlatforms = remember(state.items) {
-        state.items.map { it.platform.uppercase() }
-            .filter { it.isNotBlank() && it != "WEB" }
-            .groupingBy { it }
-            .eachCount()
-            .entries
-            .sortedByDescending { it.value }
-            .take(5)
-            .map { it.key to it.value }
+    val smartPlatforms = state.availablePlatforms
+
+    BackHandler(enabled = inSelectionMode) {
+        viewModel.clearSelection()
     }
 
     fun deleteWithUndo(item: DownloadedMediaEntity) {
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-        pendingDeleteIds = pendingDeleteIds + item.id
+        viewModel.scheduleDeleteWithUndo(item)
         scope.launch {
             val label = item.title.ifBlank { item.fileName }.take(28)
             val result = snackbarHostState.showSnackbar(
@@ -165,10 +166,7 @@ fun LibraryScreen(
                 duration = SnackbarDuration.Short
             )
             if (result == SnackbarResult.ActionPerformed) {
-                pendingDeleteIds = pendingDeleteIds - item.id
-            } else {
-                viewModel.deleteItem(item)
-                pendingDeleteIds = pendingDeleteIds - item.id
+                viewModel.undoScheduledDelete(item.id)
             }
         }
     }
@@ -195,7 +193,7 @@ fun LibraryScreen(
                     .padding(horizontal = 16.dp),
                 verticalItemSpacing = 12.dp,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
-                contentPadding = PaddingValues(top = 16.dp, bottom = 140.dp)
+                contentPadding = PaddingValues(top = 16.dp, bottom = bottomBarPadding + 28.dp)
             ) {
                 // Lightweight Canvas-Direct Header (or Selection Bar)
                 item(span = StaggeredGridItemSpan.FullLine) {
@@ -245,7 +243,7 @@ fun LibraryScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             OutlinedTextField(
-                                value = state.searchQuery,
+                                value = searchQuery,
                                 onValueChange = { viewModel.setSearchQuery(it) },
                                 placeholder = {
                                     Text(
@@ -258,7 +256,7 @@ fun LibraryScreen(
                                     Icon(Icons.Default.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onBackground, modifier = Modifier.size(18.dp))
                                 },
                                 trailingIcon = {
-                                    if (state.searchQuery.isNotEmpty()) {
+                                    if (searchQuery.isNotEmpty()) {
                                         IconButton(onClick = { viewModel.setSearchQuery("") }) {
                                             Icon(Icons.Default.Clear, contentDescription = "Clear", modifier = Modifier.size(18.dp))
                                         }
@@ -342,14 +340,14 @@ fun LibraryScreen(
                                     )
                                 )
                             }
-                            // Smart Platform Auto-Collections
+                            // Smart Platform Auto-Collections (independent of text search)
                             smartPlatforms.forEach { (plat, count) ->
-                                val isPlatActive = state.searchQuery.equals(plat, ignoreCase = true)
+                                val isPlatActive = state.selectedPlatform.equals(plat, ignoreCase = true)
                                 FilterChip(
                                     selected = isPlatActive,
                                     onClick = {
                                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        viewModel.setSearchQuery(if (isPlatActive) "" else plat)
+                                        viewModel.setPlatformFilter(plat)
                                     },
                                     label = { Text("$plat ($count)", style = MaterialTheme.typography.labelSmall) },
                                     shape = RoundedCornerShape(10.dp),
@@ -447,8 +445,12 @@ fun LibraryScreen(
                                 onClick = {
                                     if (inSelectionMode) {
                                         viewModel.toggleSelect(item.id)
-                                    } else if (isMissing && item.sourceUrl.isNotBlank()) {
-                                        onRedownloadUrl(item.sourceUrl)
+                                    } else if (isMissing) {
+                                        if (item.sourceUrl.isNotBlank()) {
+                                            onRedownloadUrl(item.sourceUrl)
+                                        } else {
+                                            scope.launch { snackbarHostState.showSnackbar("File removed from device (no source link)") }
+                                        }
                                     } else if (isAudio && onPlayAudio != null) {
                                         onPlayAudio(item)
                                     } else {
@@ -778,7 +780,7 @@ fun LibraryScreen(
                         viewModel.setTag(item, tagInput)
                         itemToTag = null
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = StowLavender, contentColor = StowPineDark),
+                    colors = ButtonDefaults.buttonColors(containerColor = StowLavender, contentColor = StowOnVermilion),
                     shape = RoundedCornerShape(10.dp),
                     elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
                 ) {
@@ -850,8 +852,4 @@ private fun ActionSheetRow(
     }
 }
 
-private fun formatDuration(seconds: Int): String {
-    val mins = seconds / 60
-    val secs = seconds % 60
-    return String.format("%d:%02d", mins, secs)
-}
+private fun formatDuration(seconds: Int): String = FormatUtils.formatDurationSec(seconds)

@@ -10,6 +10,7 @@ import com.cleansaver.app.CleanSaverApplication
  */
 class DownloadCancelReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != ACTION_CANCEL_DOWNLOAD) return
         val taskId = intent.getStringExtra(EXTRA_TASK_ID) ?: return
         val app = context.applicationContext as? CleanSaverApplication ?: return
         app.container.downloadQueueManager.cancel(taskId)

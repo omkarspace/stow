@@ -57,11 +57,16 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -128,16 +133,27 @@ fun MediaPreviewDialog(
                     }
             ) {
                 if (isVideo || isAudio) {
-                    var isPlaying by remember { mutableStateOf(true) }
-                    var isMuted by remember { mutableStateOf(false) }
-                    var playbackSpeed by remember { mutableFloatStateOf(1f) }
-                    var isBuffering by remember { mutableStateOf(true) }
-                    var playbackError by remember { mutableStateOf<String?>(null) }
-                    var currentPosMs by remember { mutableLongStateOf(0L) }
-                    var durationMs by remember { mutableLongStateOf(0L) }
+                    var isPlaying by remember(mediaUriOrUrl) { mutableStateOf(true) }
+                    var isMuted by remember(mediaUriOrUrl) { mutableStateOf(false) }
+                    var playbackSpeed by remember(mediaUriOrUrl) { mutableFloatStateOf(1f) }
+                    var isBuffering by remember(mediaUriOrUrl) { mutableStateOf(true) }
+                    var playbackError by remember(mediaUriOrUrl) { mutableStateOf<String?>(null) }
+                    var currentPosMs by remember(mediaUriOrUrl) { mutableLongStateOf(0L) }
+                    var durationMs by remember(mediaUriOrUrl) { mutableLongStateOf(0L) }
+                    var isSeeking by remember(mediaUriOrUrl) { mutableStateOf(false) }
+                    var seekFraction by remember(mediaUriOrUrl) { mutableFloatStateOf(0f) }
+                    val lifecycleOwner = LocalLifecycleOwner.current
 
                     val exoPlayer = remember(mediaUriOrUrl) {
-                        val builder = ExoPlayer.Builder(context)
+                        val builder = ExoPlayer.Builder(context.applicationContext)
+                            .setAudioAttributes(
+                                AudioAttributes.Builder()
+                                    .setUsage(C.USAGE_MEDIA)
+                                    .setContentType(if (isAudio) C.AUDIO_CONTENT_TYPE_MUSIC else C.AUDIO_CONTENT_TYPE_MOVIE)
+                                    .build(),
+                                /* handleAudioFocus = */ true
+                            )
+                            .setHandleAudioBecomingNoisy(true)
                         if (!isLocalContent) {
                             val httpFactory = DefaultHttpDataSource.Factory()
                                 .setUserAgent("Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36")
@@ -169,11 +185,21 @@ fun MediaPreviewDialog(
                         }
                     }
 
-                    DisposableEffect(exoPlayer) {
-                        onDispose { exoPlayer.release() }
+                    DisposableEffect(exoPlayer, lifecycleOwner) {
+                        val observer = LifecycleEventObserver { _, event ->
+                            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
+                                exoPlayer.pause()
+                            }
+                        }
+                        lifecycleOwner.lifecycle.addObserver(observer)
+                        onDispose {
+                            lifecycleOwner.lifecycle.removeObserver(observer)
+                            exoPlayer.release()
+                        }
                     }
 
-                    LaunchedEffect(exoPlayer, isPlaying) {
+                    LaunchedEffect(exoPlayer, isPlaying, isSeeking) {
+                        if (!isPlaying || isSeeking) return@LaunchedEffect
                         while (true) {
                             currentPosMs = exoPlayer.currentPosition.coerceAtLeast(0L)
                             val d = exoPlayer.duration
@@ -217,6 +243,11 @@ fun MediaPreviewDialog(
                                 PlayerView(ctx).apply {
                                     player = exoPlayer
                                     useController = false
+                                }
+                            },
+                            update = { playerView ->
+                                if (playerView.player !== exoPlayer) {
+                                    playerView.player = exoPlayer
                                 }
                             },
                             modifier = Modifier
@@ -287,11 +318,25 @@ fun MediaPreviewDialog(
                                 }
 
                                 Slider(
-                                    value = if (durationMs > 0) (currentPosMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f,
+                                    value = if (isSeeking) {
+                                        seekFraction
+                                    } else if (durationMs > 0) {
+                                        (currentPosMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+                                    } else 0f,
                                     onValueChange = { frac ->
+                                        isSeeking = true
+                                        seekFraction = frac
                                         if (durationMs > 0) {
-                                            exoPlayer.seekTo((frac * durationMs).toLong())
+                                            currentPosMs = (frac * durationMs).toLong()
                                         }
+                                    },
+                                    onValueChangeFinished = {
+                                        if (durationMs > 0) {
+                                            val target = (seekFraction * durationMs).toLong()
+                                            exoPlayer.seekTo(target)
+                                            currentPosMs = target
+                                        }
+                                        isSeeking = false
                                     },
                                     modifier = Modifier.weight(1f),
                                     colors = SliderDefaults.colors(
@@ -381,8 +426,8 @@ fun MediaPreviewDialog(
                     }
                 } else {
                     // Pinch-to-Zoom & Double-Tap Photo Viewer
-                    var scale by remember { mutableFloatStateOf(1f) }
-                    var offset by remember { mutableStateOf(Offset.Zero) }
+                    var scale by remember(mediaUriOrUrl) { mutableFloatStateOf(1f) }
+                    var offset by remember(mediaUriOrUrl) { mutableStateOf(Offset.Zero) }
 
                     AsyncImage(
                         model = if (isLocalContent) Uri.parse(mediaUriOrUrl) else mediaUriOrUrl,

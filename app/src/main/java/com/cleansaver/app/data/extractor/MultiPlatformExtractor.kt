@@ -7,6 +7,7 @@ import com.cleansaver.app.domain.model.MediaType
 import com.cleansaver.app.domain.model.ParsedUrl
 import com.cleansaver.app.domain.model.Platform
 import com.cleansaver.app.util.ExtractionLogger
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -59,6 +60,8 @@ class MultiPlatformExtractor(
                     Platform.YOUTUBE_SHORTS -> extractYouTubeShorts(parsedUrl, preferDataSaver)
                     Platform.INSTAGRAM -> Result.failure(CustomThrowable(AppError.ParserOutdated))
                 }
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (e: UnknownHostException) {
                 Result.failure(CustomThrowable(AppError.NoInternet))
             } catch (e: IOException) {
@@ -88,17 +91,18 @@ class MultiPlatformExtractor(
     }
 
     internal fun parseXTwitterJson(body: String, parsedUrl: ParsedUrl): Result<List<MediaCandidate>> {
-        val root = json.parseToJsonElement(body).jsonObject
-        val caption = root["text"]?.jsonPrimitive?.content
-        val creator = root["user_screen_name"]?.jsonPrimitive?.content
-        val mediaExtended = root["media_extended"]?.jsonArray
+        val root = runCatching { json.parseToJsonElement(body) as? JsonObject }.getOrNull()
+            ?: return Result.failure(CustomThrowable(AppError.ParserOutdated))
+        val caption = (root["text"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+        val creator = (root["user_screen_name"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+        val mediaExtended = root["media_extended"] as? kotlinx.serialization.json.JsonArray
             ?: return Result.failure(CustomThrowable(AppError.PostNotFound))
 
         val candidates = mediaExtended.mapIndexedNotNull { idx, elem ->
-            val obj = elem.jsonObject
-            val url = obj["url"]?.jsonPrimitive?.content ?: return@mapIndexedNotNull null
-            val typeStr = obj["type"]?.jsonPrimitive?.content?.lowercase() ?: "image"
-            val thumb = obj["thumbnail_url"]?.jsonPrimitive?.content
+            val obj = elem as? JsonObject ?: return@mapIndexedNotNull null
+            val url = (obj["url"] as? kotlinx.serialization.json.JsonPrimitive)?.content ?: return@mapIndexedNotNull null
+            val typeStr = (obj["type"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.lowercase() ?: "image"
+            val thumb = (obj["thumbnail_url"] as? kotlinx.serialization.json.JsonPrimitive)?.content
             MediaCandidate(
                 shortcode = parsedUrl.shortcode,
                 slideIndex = idx,
@@ -131,10 +135,13 @@ class MultiPlatformExtractor(
     }
 
     internal fun parseRedditJson(body: String, parsedUrl: ParsedUrl): Result<List<MediaCandidate>> {
-        val listing = json.parseToJsonElement(body).jsonArray.firstOrNull()?.jsonObject
-        val postData = listing?.get("data")?.jsonObject
-            ?.get("children")?.jsonArray?.firstOrNull()?.jsonObject
-            ?.get("data")?.jsonObject
+        val parsedRoot = runCatching { json.parseToJsonElement(body) }.getOrNull()
+            ?: return Result.failure(CustomThrowable(AppError.ParserOutdated))
+        val listing = (parsedRoot as? kotlinx.serialization.json.JsonArray)?.firstOrNull() as? JsonObject
+        val postData = (listing?.get("data") as? JsonObject)
+            ?.get("children")?.let { it as? kotlinx.serialization.json.JsonArray }
+            ?.firstOrNull()?.let { it as? JsonObject }
+            ?.get("data") as? JsonObject
             ?: return Result.failure(CustomThrowable(AppError.PostNotFound))
 
         val title = postData["title"]?.jsonPrimitive?.content
@@ -270,17 +277,18 @@ class MultiPlatformExtractor(
         parsedUrl: ParsedUrl,
         preferDataSaver: Boolean = false
     ): Result<List<MediaCandidate>> {
-        val root = json.parseToJsonElement(body).jsonObject
-        val data = root["data"]?.jsonObject
+        val root = runCatching { json.parseToJsonElement(body) as? JsonObject }.getOrNull()
+            ?: return Result.failure(CustomThrowable(AppError.ParserOutdated))
+        val data = root["data"] as? JsonObject
             ?: return Result.failure(CustomThrowable(AppError.PostNotFound))
 
-        val cover = data["cover"]?.jsonPrimitive?.content?.takeIf { it.startsWith("http") }
-        val title = data["title"]?.jsonPrimitive?.content
-        val author = data["author"]?.jsonObject?.get("unique_id")?.jsonPrimitive?.content
+        val cover = (data["cover"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.takeIf { it.startsWith("http") }
+        val title = (data["title"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+        val author = (data["author"] as? JsonObject)?.get("unique_id")?.let { it as? kotlinx.serialization.json.JsonPrimitive }?.content
 
         // 1. TikTok Photo Slideshow (data.images array)
-        val images = data["images"]?.jsonArray
-            ?.mapNotNull { it.jsonPrimitive.content.takeIf { url -> url.startsWith("http") } }
+        val images = (data["images"] as? kotlinx.serialization.json.JsonArray)
+            ?.mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.content?.takeIf { url -> url.startsWith("http") } }
             .orEmpty()
         if (images.isNotEmpty()) {
             val candidates = images.mapIndexed { idx, imgUrl ->

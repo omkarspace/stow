@@ -21,7 +21,11 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -131,7 +135,9 @@ fun HomeScreen(
     onOpenSettings: () -> Unit = {},
     onUpdateYtDlp: () -> Unit = {},
     onPlayAudio: (DownloadedMediaEntity) -> Unit = {},
-    hasMiniPlayer: Boolean = false
+    hasMiniPlayer: Boolean = false,
+    bottomBarPadding: Dp = 96.dp,
+    isVaultLocked: Boolean = false
 ) {
     val state by viewModel.uiState.collectAsState()
     val libraryState by libraryViewModel.uiState.collectAsState()
@@ -139,6 +145,7 @@ fun HomeScreen(
     val presets by viewModel.presets.collectAsState()
     val defaultVideoContainer by viewModel.defaultVideoContainer.collectAsState()
     val subtitleLang by viewModel.subtitleLang.collectAsState()
+    val defaultIncognito by viewModel.defaultIncognito.collectAsState()
 
     val context = LocalContext.current
     val view = LocalView.current
@@ -184,7 +191,8 @@ fun HomeScreen(
         scope.launch { snackbarHostState.showSnackbar("$label copied to clipboard") }
     }
 
-    val dockBottomPadding = if (hasMiniPlayer) 160.dp else 94.dp
+    val imeBottomPx = WindowInsets.ime.getBottom(LocalDensity.current)
+    val dockBottomPadding = if (imeBottomPx > 0) 8.dp else (bottomBarPadding + 8.dp).coerceAtLeast(if (hasMiniPlayer) 160.dp else 94.dp)
 
     Box(modifier = Modifier.fillMaxSize()) {
         // Tactile Hardware Dot-Matrix Canvas + Live Platform Aura
@@ -309,9 +317,9 @@ fun HomeScreen(
                 }
             }
 
-            // 7. Horizontal "Recently Stowed" Carousel Strip
-            if (state.extractedCandidates.isEmpty() && !state.isExtracting && !state.isValidating) {
-                val recents = libraryState.items.take(8)
+            // 7. Horizontal "Recently Stowed" Carousel Strip (hidden when Biometric Vault Lock is active)
+            if (!isVaultLocked && state.extractedCandidates.isEmpty() && !state.isExtracting && !state.isValidating) {
+                val recents = libraryState.allItems.take(8)
                 if (recents.isNotEmpty()) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(
@@ -640,7 +648,7 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "${state.selectedIndices.size} slide${if (state.selectedIndices.size > 1) "s" else ""} ready",
+                            text = "${state.selectedIndices.size} slide${if (state.selectedIndices.size != 1) "s" else ""} ready",
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onBackground
                         )
@@ -715,9 +723,12 @@ fun HomeScreen(
                                     keyboard?.hide()
                                     if (state.inputUrl.isBlank()) {
                                         val clip = AndroidIntentHelper.readClipboardText(context)
-                                        if (clip.isNotBlank()) {
-                                            viewModel.onUrlChanged(clip)
+                                        val clipUrl = FormatUtils.extractUrls(clip).firstOrNull()
+                                        if (!clipUrl.isNullOrBlank()) {
+                                            viewModel.onUrlChanged(clipUrl)
                                             viewModel.onQuickPreset(preset)
+                                        } else {
+                                            scope.launch { snackbarHostState.showSnackbar("Paste or copy a media link first") }
                                         }
                                     } else {
                                         viewModel.onQuickPreset(preset)
@@ -822,6 +833,7 @@ fun HomeScreen(
             mediaInfo = info,
             defaultVideoContainer = defaultVideoContainer,
             subtitleLang = subtitleLang,
+            defaultIncognito = defaultIncognito,
             onDownload = { format, subs, thumb, incognito ->
                 viewModel.enqueueDownload(info, format, subs, thumb, incognito)
             },

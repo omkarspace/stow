@@ -239,4 +239,68 @@ class PowerFeaturesTest {
             YtDlpEngine.normalizeCacheKey("https://www.youtube.com/playlist?list=PL999&si=track99")
         )
     }
+
+    @Test
+    fun `parseExtraArgs blocks dangerous shell and file flags while supporting negative values`() {
+        val parsed = YtDlpEngine.parseExtraArgs(
+            """--exec "sh -c id" --exec=rm --cookies /tmp/c.txt -o /tmp/x --no-check-certificates --playlist-items -1 --geo-bypass"""
+        )
+        assertEquals(
+            listOf("--playlist-items" to "-1", "--geo-bypass" to null),
+            parsed
+        )
+    }
+
+    @Test
+    fun `backup preserves multi-slide carousel indices, duration, and file sizes`() {
+        val slides = listOf(
+            DownloadedMediaEntity(
+                id = 1L,
+                shortcode = "CAR123",
+                slideIndex = 0,
+                mediaType = "IMAGE",
+                mediaStoreUri = "",
+                fileName = "Stow_CAR123_0.jpg",
+                fileSizeBytes = 2048L,
+                sourceUrl = "https://www.instagram.com/p/CAR123/",
+                createdAtMs = 1700000000000L,
+                title = "Slide 1",
+                durationSec = 0,
+                platform = "INSTAGRAM"
+            ),
+            DownloadedMediaEntity(
+                id = 2L,
+                shortcode = "CAR123",
+                slideIndex = 1,
+                mediaType = "VIDEO",
+                mediaStoreUri = "",
+                fileName = "Stow_CAR123_1.mp4",
+                fileSizeBytes = 9000L,
+                sourceUrl = "https://www.instagram.com/p/CAR123/",
+                createdAtMs = 1700000000001L,
+                title = "Slide 2",
+                durationSec = 42,
+                platform = "INSTAGRAM"
+            )
+        )
+        val json = LibraryBackupManager.exportFullBackupJson(SettingsBackupPayload(), slides)
+        val parsed = LibraryBackupManager.parseFullBackupJson(json).getOrThrow()
+        assertEquals(2, parsed.library.size)
+        assertEquals(0, parsed.library[0].slideIndex)
+        assertEquals(1, parsed.library[1].slideIndex)
+        assertEquals(42, parsed.library[1].durationSec)
+        assertEquals(9000L, parsed.library[1].fileSizeBytes)
+    }
+
+    @Test
+    fun `app update semver handles prerelease tags and media writer detects gif and referer`() {
+        assertTrue(com.cleansaver.app.util.AppUpdateChecker.isNewerVersion("v3.2.1-beta", "3.2.0"))
+        assertTrue(com.cleansaver.app.util.AppUpdateChecker.isNewerVersion("v3.2.1", "3.2.1-beta"))
+        assertFalse(com.cleansaver.app.util.AppUpdateChecker.isNewerVersion("v3.2.1-beta", "3.2.1"))
+
+        assertEquals("gif" to "image/gif", com.cleansaver.app.data.local.MediaStoreWriter.detectImageExtension("https://i.redd.it/abc.gif"))
+        assertEquals("webp" to "image/webp", com.cleansaver.app.data.local.MediaStoreWriter.detectImageExtension("https://cdn.example.com/x", "image/webp"))
+        assertEquals("https://www.instagram.com/", com.cleansaver.app.data.local.MediaStoreWriter.refererForUrl("https://scontent.cdninstagram.com/v/t51"))
+        assertEquals(null, com.cleansaver.app.data.local.MediaStoreWriter.refererForUrl("https://i.redd.it/abc.jpg"))
+    }
 }
