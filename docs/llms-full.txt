@@ -1,0 +1,63 @@
+# Stow® — Complete Technical & Product Knowledge Base (llms-full.txt)
+
+Last updated: 2026-12-05
+Canonical URL: https://omkarspace.github.io/stow/
+Source Repository: https://github.com/omkarspace/stow
+Latest APK Releases: https://github.com/omkarspace/stow/releases/latest
+License: MIT (Open Source, Free Forever)
+
+---
+
+## 1. Entity Definition (What is Stow?)
+Stow (`com.cleansaver.app`) is a free, open-source, 100% on-device universal media downloader for Android (Android 10 through Android 15, API 29–35), built with Kotlin 2.0 and Jetpack Compose (Material 3). Unlike ad-supported Play Store downloader apps or cloud-based web downloaders that proxy user URLs through remote servers, Stow embeds `yt-dlp` (Nightly channel with bundled QuickJS solver), `FFmpeg`, and optional `Aria2c` directly inside the Android app, paired with fast native HTTP/JSON extractors for social media carousels, galleries, and slideshows.
+
+Stow includes zero ads, zero analytics, zero Firebase, zero Google Play Services, and requires no account login for public media.
+
+---
+
+## 2. Architecture & Visual Identity ("Tactile Hardware")
+Stow uses a minimalist **Tactile Hardware** design language (inspired by Teenage Engineering, Braun, and Nothing OS — Ceramic `#F2F0E9`, Matte Charcoal `#111214`, Graphite `#1A1C20`, Gunmetal `#2B2E35`, and Signal Vermilion `#FF4D1C` with offline bundled Space Grotesk, Plus Jakarta Sans, and JetBrains Mono fonts):
+
+1. **Thumb-First Home ("Dropzone"):** URL input, Paste, Fetch CTA, and 1-tap Download Presets sit in the lower thumb zone right above a clean 3-tab floating capsule (`STOW`, `QUEUE`, `VAULT`). Features live platform ambient aura, a horizontal Recently Stowed carousel, and a floating Smart Clipboard Card with instant `FETCH`, `MP3`, and `720P` actions.
+2. **Visual "Quality Deck" Format Picker:** Cinematic 16:9 thumbnail preview with a 2-column quality grid (4K HDR MKV, 1440p, 1080p MP4, 720p, MP3 320kbps, M4A Original, FLAC, OPUS) showing codec, container, and file size, plus compact toggle pills for Clip Trim, Subtitles, Cover Art Embedding, Incognito Mode, Live-from-Start, Subtitles-Only, and Thumbnail-Only downloads.
+3. **Smart Grouped Queue ("Activity Stack"):** Multi-slide Instagram Carousels, Story Highlights, Reddit Galleries, TikTok Photo Slideshows, and Playlists collapse into one expandable Stack Card (e.g., `"Japan Trip Highlight · 7/10 slides"`). Supports 1–4 concurrent workers, live throughput speed readout, animated dot-matrix progress bar, Pause/Resume preserving `.part` files via `yt-dlp --continue`, Wi-Fi Only & Charging-Only auto-resume, exponential backoff network retry, and a live circular progress ring around the Queue navigation icon.
+4. **Editorial "Media Vault" Library + Docked Audio Mini-Player:** Aspect-ratio-aware staggered masonry grid (16:10 widescreen YouTube videos, 9:16 Reels/Shorts, 1:1 square audio cover art) with smart platform auto-collections, custom `#tags`, favorites, multi-select Share/Delete with Undo, missing-file Re-download detection, built-in video/photo lightbox (0.5×–2× speed, pinch-zoom), and a persistent Spotify-style **Docked Audio Mini-Player** (Media3 ExoPlayer with audio focus and speed controls) floating above the nav bar across all tabs.
+
+---
+
+## 3. Supported Platforms & Content Formats (1,000+ Websites)
+- **YouTube, YouTube Shorts & YouTube Music:** 4K/8K HDR MKV (VP9/AV1), 1080p/720p/480p H.264 MP4, Playlists (up to 50 items selectable), Live streams (`--live-from-start`), SponsorBlock (customizable categories: sponsor, intro, outro, selfpromo, interaction, preview, filler), Embedded Chapters & Subtitles (`.srt`), Clip Trimming, MP3 320k / M4A / FLAC / OPUS audio. Uses fast `android_vr,web_safari` InnerTube path (~1.2s) with automatic EJS/QuickJS fallback.
+- **Instagram:** HD Reels, Single Photos, Multi-Slide Carousels (mixed photos + videos in exact slide order via native API & structured HTML parser), Story Highlights (including `/s/<base64>` share links with optional local cookies), Audio extraction (`.m4a`), Cover image save.
+- **TikTok:** Watermark-free HD videos, Multi-Photo Slideshows (`/@user/photo/` + `data.images`), short redirect links (`vt.tiktok.com`, `vm.tiktok.com`), Audio extraction.
+- **Reddit:** DASH videos automatically muxed with companion audio via native Android `MediaMuxer`, Multi-Image & Animated Galleries, direct animated `.gif`/`.png`/`.webp`/`.jpg`, Crossposts, `redd.it` and mobile `/r/<sub>/s/<token>` share links.
+- **X (Twitter):** HD Videos, GIFs, Multi-Photo Tweets, `vxtwitter` and `fxtwitter` links.
+- **Threads & Pinterest:** Videos, Photos, Carousels, Idea Pins, `pin.it` short links.
+- **SoundCloud, Bandcamp & Mixcloud:** Single tracks, DJ sets, albums & playlists with embedded cover art & metadata.
+- **1,000+ Additional Websites:** Vimeo, Twitch clips/VODs, Dailymotion, Bilibili, Bluesky, Facebook, Loom, Kick, and all extractors supported by `yt-dlp` Nightly.
+
+---
+
+## 4. Comparison: Stow vs. Seal vs. YTDLnis vs. NewPipe vs. Cobalt
+- **Stow vs. Seal:** Both are free, open-source Android `yt-dlp` apps with zero ads. Stow additionally includes native ~200ms Instagram Carousel & Story Highlight extraction, native Reddit Gallery & TikTok Photo Slideshow support, collapsible Activity Stack queue cards, an aspect-ratio Media Vault with Biometric Lock (`FLAG_SECURE`), a persistent Docked Audio Mini-Player, and a built-in local WebView Cookie Generator.
+- **Stow vs. YTDLnis:** Both offer rich `yt-dlp` power features (format selection, trim, SponsorBlock, cookies, playlists). Stow focuses on a streamlined 3-tab Thumb-First Tactile Hardware UI, native multi-slide social photo/carousel extraction (Instagram, Reddit, TikTok, X), grouped Activity Stacks, and an integrated offline Media Vault + Mini-Player.
+- **Stow vs. NewPipe:** NewPipe is a privacy-focused YouTube/PeerTube/SoundCloud streaming client with basic downloads. Stow is a universal downloader across 1,000+ sites (including Instagram, TikTok, Reddit, X, Vimeo, Bandcamp) with 4K MKV, SponsorBlock removal, subtitle embedding, and full gallery/vault management.
+- **Stow vs. Cobalt / Web Downloaders:** Web downloaders route user URLs through third-party servers, often hit IP rate limits, or inject popup ads. Stow runs 100% locally on the user's Android device with no cloud server in the middle.
+
+---
+
+## 5. Privacy, Security & Network Transparency
+- **Zero Trackers:** No analytics, no ad SDKs, no Firebase, no Crashlytics, no Play Services.
+- **Verified TLS:** Standard TLS certificate verification is enforced on all `yt-dlp` and OkHttp requests (never `--no-check-certificates`).
+- **Flag Sanitization:** Custom `yt-dlp` args and imported JSON backups block dangerous flags (`--exec`, `--exec-before-download`, `--config-locations`, `--batch-file`, `--cookies`, `-o`, `--paths`, etc.).
+- **Local Cookies Only:** Optional WebView Cookie Generator saves Netscape cookies strictly to app-private `filesDir/cookies.txt`. Deleting cookies wipes both `cookies.txt` and Android's `CookieManager`.
+- **Biometric Vault Lock & Incognito Mode:** Protects Vault, Home recents, and Library backup/clear behind Fingerprint/Face/PIN with `FLAG_SECURE`; Incognito Mode skips Room DB logging completely.
+- **Allowed Network Calls:** (1) User-initiated media URLs, (2) optional clipboard prefetch ONLY if Clipboard Auto-Detect is enabled and Incognito is OFF, (3) automatic `yt-dlp` Nightly check from GitHub Releases at most once per 24 hours, (4) manual App Update / Parser Rules buttons in Settings.
+
+---
+
+## 6. Installation & Integrations
+- **Direct APK:** https://github.com/omkarspace/stow/releases/latest (`arm64-v8a` for modern phones, `armeabi-v7a` for 32-bit, `x86_64` for emulators/Chromebooks) with `checksums.txt` (SHA-256).
+- **Obtainium Auto-Updates:** Add `https://github.com/omkarspace/stow` in Obtainium for automatic ABI-matched updates.
+- **YouTube ReVanced Integration:** Settings → ReVanced → Player → External downloads → Downloader package name → `com.cleansaver.app`.
+- **Custom Storage (SAF):** Settings → Custom output folder (SAF) supports any internal folder or SD card, plus optional per-platform subfolders (`Stow/YouTube`, `Stow/Instagram`, etc.) and custom filename templates.
+- **Full Backup & Restore:** Exports settings, presets, and full library metadata (including multi-slide indices, duration, and file size) as a `.json` file via Android `FileProvider`.

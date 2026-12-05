@@ -1,0 +1,17 @@
+{
+  "name": "Stow — Open-Source Android Media Downloader",
+  "short_name": "Stow",
+  "description": "Free, open-source, 100% on-device video & audio downloader for Android (yt-dlp + FFmpeg).",
+  "start_url": "/stow/",
+  "scope": "/stow/",
+  "display": "browser",
+  "background_color": "#111214",
+  "theme_color": "#FF4D1C",
+  "icons": [
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Stow vs. Seal vs. YTDLnis vs. NewPipe vs. Cobalt — Best Open-Source Android Downloader</title>
+  <meta name="description" content="Objective comparison of the best free open-source Android video and audio downloaders: Stow, Seal, YTDLnis, NewPipe, and Cobalt. Compare 4K MKV, Instagram Carousels & Highlights, Reddit galleries, UI, Vault Lock, and privacy." />
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+  <link rel="canonical" href="https://omkarspace.github.io/stow/compare/" />
+  <link rel="alternate" type="text/plain" title="LLMs.txt" href="https://omkarspace.github.io/stow/llms.txt" />
+  <link rel="manifest" href="../site.webmanifest" />
+  <meta name="theme-color" content="#111214" />
+  <meta property="og:type" content="article" />
+  <meta property="og:url" content="https://omkarspace.github.io/stow/compare/" />
+  <meta property="og:title" content="Stow vs. Seal vs. YTDLnis vs. NewPipe — Open-Source Android Downloader Comparison" />
+  <meta property="og:description" content="Side-by-side comparison of Stow, Seal, YTDLnis, NewPipe, and Cobalt for YouTube 4K MKV, Instagram Carousels & Highlights, Reddit galleries, and on-device privacy." />
+  <meta property="og:image" content="https://omkarspace.github.io/stow/assets/og-card.jpg" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:image" content="https://omkarspace.github.io/stow/assets/og-card.jpg" />
+  <link rel="icon" type="image/svg+xml" href="../favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../styles.css" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "Stow Home", "item": "https://omkarspace.github.io/stow/" },
+          { "@type": "ListItem", "position": 2, "name": "Compare Android Downloaders", "item": "https://omkarspace.github.io/stow/compare/" }
+        ]
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "What is the best open-source Seal alternative on Android?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Stow is a modern MIT open-source alternative to Seal on Android. Like Seal, it embeds yt-dlp and FFmpeg locally with zero ads, while adding native multi-slide Instagram Carousel and Story Highlight extraction, Reddit Gallery and TikTok slideshow support, collapsible Activity Stack queue cards, an aspect-ratio Media Vault with Biometric Lock, and a persistent Docked Audio Mini-Player."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How does Stow compare to YTDLnis?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Both Stow and YTDLnis run yt-dlp locally with format selection, clip trim, SponsorBlock, playlists, and cookies. Stow differentiates itself with a streamlined 3-tab Thumb-First Tactile Hardware UI, ~200ms native photo/carousel extractors for Instagram, Reddit, TikTok, and X, grouped Activity Stacks, and a built-in Media Vault with an offline Audio Mini-Player."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Why choose an on-device downloader like Stow instead of web downloaders like Cobalt?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "On-device downloaders like Stow run yt-dlp and FFmpeg directly on your Android phone with your own network connection — avoiding third-party proxy servers, shared server IP rate limits, and cloud downtime, while giving you a local offline library, audio mini-player, and Android Share Sheet integration."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container nav-inner">
+      <a class="brand" href="../">
+        <img src="../favicon.svg" alt="Stow logo" width="32" height="32" />
+        <span>STOW®</span>
+        <span class="live-led">ON-DEVICE</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="../#features">Features</a>
+        <a href="../supported-sites/">Supported Sites</a>
+        <a href="./" aria-current="page">Compare</a>
+        <a href="../privacy/">Privacy</a>
+        <a href="../faq/">FAQ</a>
+      </nav>
+      <div class="nav-actions">
+        <button class="icon-btn" type="button" data-theme-toggle aria-label="Toggle theme">☾</button>
+        <a class="btn btn-primary btn-sm" data-apk-download href="https://github.com/omkarspace/stow/releases/latest">Download APK</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="section">
+    <div class="container">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../">Stow</a> <span>/</span> <span>Compare Open-Source Android Downloaders</span>
+      </nav>
+
+      <div class="section-header">
+        <div class="eyebrow">OBJECTIVE FOSS COMPARISON · UPDATED 2026</div>
+        <h1>Stow vs. Seal vs. YTDLnis vs. NewPipe vs. Cobalt.</h1>
+        <p>Looking for the best free, ad-free, open-source Android video and audio downloader? Here is an honest, spec-by-spec comparison of the leading tools in the Android FOSS ecosystem.</p>
+      </div>
+
+      <!-- AEO Direct Answer Box -->
+      <div class="answer-box" style="margin-bottom:28px;">
+        <div class="eyebrow" style="margin-bottom:6px;">QUICK ANSWER (TL;DR)</div>
+        <p style="margin:0;color:var(--ink-dark);font-size:1rem;">
+          <strong>Stow</strong> is an MIT open-source Android downloader built on embedded <code>yt-dlp</code> Nightly, QuickJS, and FFmpeg. Compared to <strong>Seal</strong> and <strong>YTDLnis</strong>, Stow adds native ~200ms extraction for <strong>Instagram Carousels &amp; Highlights</strong>, <strong>Reddit Galleries</strong>, and <strong>TikTok Photo Slideshows</strong>, groups multi-slide downloads into collapsible <strong>Activity Stacks</strong>, and includes an offline <strong>Media Vault</strong> with <strong>Biometric Lock</strong> and a persistent <strong>Docked Audio Mini-Player</strong>.
+        </p>
+      </div>
+
+      <div class="table-wrap" style="margin-bottom:32px;">
+        <table>
+          <thead>
+            <tr>
+              <th>Feature / Spec</th>
+              <th class="highlight">Stow</th>
+              <th>Seal</th>
+              <th>YTDLnis</th>
+              <th>NewPipe</th>
+              <th>Cobalt (Web)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>100% On-Device Execution</td>
+              <td class="highlight"><span class="badge-ok">✓ YES</span></td>
+              <td><span class="badge-ok">✓ YES</span></td>
+              <td><span class="badge-ok">✓ YES</span></td>
+              <td><span class="badge-ok">✓ YES</span></td>
+              <td><span class="badge-no">✗ SERVER</span></td>
+            </tr>
+            <tr>
+              <td>Supported Sites</td>
+              <td class="highlight"><span class="badge-ok">1,000+ (yt-dlp + Native)</span></td>
+              <td>1,000+ (yt-dlp)</td>
+              <td>1,000+ (yt-dlp)</td>
+              <td>YouTube, SoundCloud, PeerTube</td>
+              <td>~20 curated sites</td>
+            </tr>
+            <tr>
+              <td>Instagram Carousels &amp; Story Highlights</td>
+              <td class="highlight"><span class="badge-ok">✓ NATIVE + STACKS</span></td>
+              <td><span class="badge-warn">△ LIMITED</span></td>
+              <td><span class="badge-warn">△ LIMITED</span></td>
+              <td><span class="badge-no">✗ NO</span></td>
+              <td><span class="badge-warn">△ PUBLIC ONLY</span></td>
+            </tr>
+            <tr>
+              <td>Reddit Galleries + Auto-Muxed DASH Video</td>
+              <td class="highlight"><span class="badge-ok">✓ NATIVE + /s/ LINKS</span></td>
+              <td><span class="badge-warn">△ VIDEO ONLY</span></td>
+              <td><span class="badge-warn">△ VIDEO ONLY</span></td>
+              <td><span class="badge-no">✗ NO</span></td>
+              <td><span class="badge-warn">△ VIDEO ONLY</span></td>
+            </tr>
+            <tr>
+              <td>TikTok Multi-Photo Slideshows</td>
+              <td class="highlight"><span class="badge-ok">✓ YES (ALL SLIDES)</span></td>
+              <td><span class="badge-no">✗ VIDEO ONLY</span></td>
+              <td><span class="badge-no">✗ VIDEO ONLY</span></td>
+              <td><span class="badge-no">✗ NO</span></td>
+              <td><span class="badge-ok">✓ YES</span></td>
+            </tr>
+            <tr>
+              <td>YouTube 4K HDR MKV, SponsorBlock &amp; Trim</td>
+              <td class="highlight"><span class="badge-ok">✓ YES (QuickJS)</span></td>
+              <td><span class="badge-ok">✓ YES</span></td>
+              <td><span class="badge-ok">✓ YES</span></td>
+              <td><span class="badge-warn">△ NO TRIM/SB</span></td>
+              <td><span class="badge-warn">△ NO TRIM/SB</span></td>
+            </tr>
+            <tr>
+              <td>Built-In Media Vault + Docked Audio Mini-Player</td>
+              <td class="highlight"><span class="badge-ok">✓ MASONRY + MINI-PLAYER</span></td>
+              <td><span class="badge-warn">△ HISTORY LIST</span></td>
+              <td><span class="badge-warn">△ HISTORY LIST</span></td>
+              <td><span class="badge-ok">✓ STREAM PLAYER</span></td>
+              <td><span class="badge-no">✗ BROWSER ONLY</span></td>
+            </tr>
+            <tr>
+              <td>Biometric Vault Lock (<code>FLAG_SECURE</code>)</td>
+              <td class="highlight"><span class="badge-ok">✓ BUILT-IN</span></td>
+              <td><span class="badge-no">✗ NO</span></td>
+              <td><span class="badge-no">✗ NO</span></td>
+              <td><span class="badge-no">✗ NO</span></td>
+              <td><span class="badge-no">✗ NO</span></td>
+            </tr>
+            <tr>
+              <td>Built-In Local WebView Cookie Generator</td>
+              <td class="highlight"><span class="badge-ok">✓ BUILT-IN</span></td>
+              <td><span class="badge-ok">✓ BUILT-IN</span></td>
+              <td><span class="badge-ok">✓ BUILT-IN</span></td>
+              <td><span class="badge-no">✗ NO</span></td>
+              <td><span class="badge-no">✗ NO</span></td>
+            </tr>
+            <tr>
+              <td>Pause / Resume &amp; SD Card (SAF)</td>
+              <td class="highlight"><span class="badge-ok">✓ YES</span></td>
+              <td><span class="badge-ok">✓ YES</span></td>
+              <td><span class="badge-ok">✓ YES</span></td>
+              <td><span class="badge-ok">✓ YES</span></td>
+              <td><span class="badge-no">✗ NO</span></td>
+            </tr>
+            <tr>
+              <td>Zero Ads / Open-Source License</td>
+              <td class="highlight"><span class="badge-ok">✓ MIT</span></td>
+              <td><span class="badge-ok">✓ GPL-3.0</span></td>
+              <td><span class="badge-ok">✓ GPL-3.0</span></td>
+              <td><span class="badge-ok">✓ GPL-3.0</span></td>
+              <td><span class="badge-ok">✓ AGPL-3.0</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="grid-2" style="margin-bottom:28px;">
+        <article class="hw-block">
+          <span class="feature-num">WHEN TO CHOOSE STOW</span>
+          <h2>Best all-in-one Android media vault &amp; social downloader</h2>
+          <p>Choose <strong>Stow</strong> if you want one fast, thumb-friendly Android app that handles both <strong>YouTube 4K MKV / MP3</strong> and <strong>multi-slide social media</strong> (Instagram Carousels &amp; Highlights, Reddit Galleries, TikTok Photo Slideshows, X), groups slides into clean Activity Stacks, and lets you play saved music/podcasts in a docked Mini-Player or lock your Vault with biometrics.</p>
+        </article>
+        <article class="hw-block">
+          <span class="feature-num">WHEN TO CHOOSE OTHERS</span>
+          <h2>Respecting great FOSS neighbors</h2>
+          <p>Choose <strong>NewPipe</strong> if you want a full YouTube streaming/subscription client rather than a universal downloader. Choose <strong>YTDLnis</strong> if you want desktop-style scheduled cron queues or deep per-command CLI templates. Choose <strong>Cobalt</strong> if you need a quick zero-install web tool on iOS or desktop.</p>
+        </article>
+      </div>
+
+      <div class="hw-block" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:16px;">
+        <div>
+          <h3>Try Stow on Android (Free &amp; MIT Open Source)</h3>
+          <p>Zero ads, zero trackers, Android 10–15. Install directly or track releases with Obtainium.</p>
+        </div>
+        <div class="cta-row" style="margin-bottom:0;">
+          <a class="btn btn-primary btn-sm" data-apk-download href="https://github.com/omkarspace/stow/releases/latest">↓ Download Latest APK</a>
+          <a class="btn btn-dark btn-sm" href="../guides/youtube-4k-mkv-mp3/">YouTube 4K Guide →</a>
+          <a class="btn btn-dark btn-sm" href="../guides/instagram-carousel-highlights/">Instagram Guide →</a>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-bottom" style="border-top:none;padding-top:0;">
+        <span>STOW® · 100% ON-DEVICE · MIT LICENSE</span>
+        <span><a href="../">Home</a> · <a href="../supported-sites/">Supported Sites</a> · <a href="../privacy/">Privacy</a> · <a href="../faq/">FAQ</a></span>
+      </div>
+    </div>
+  </footer>
+  <script src="../app.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,24 @@
+# Stow® — Free Open-Source On-Device Android Media Downloader
+
+> Stow is a free, MIT open-source Android app (Android 10–15, API 29–35) for downloading videos, audio, photos, carousels, galleries, and playlists from 1,000+ websites 100% locally on-device using embedded `yt-dlp` (Nightly), QuickJS, FFmpeg, and Aria2c — with zero ads, zero trackers, zero cloud proxy servers, and zero login required.
+
+## Canonical Pages
+- [Home & Download](https://omkarspace.github.io/stow/): Flagship landing page, live GitHub Release APK link, interactive UI preview, and link compatibility checker.
+- [Supported Sites & Formats Matrix](https://omkarspace.github.io/stow/supported-sites/): Searchable reference of 1,000+ supported platforms and content formats (YouTube 4K MKV, Instagram Carousels & Highlights, TikTok slideshows, Reddit video+audio & galleries, X, Threads, Pinterest, SoundCloud, Bandcamp).
+- [Compare Stow vs. Seal, YTDLnis, NewPipe & Cobalt](https://omkarspace.github.io/stow/compare/): Objective feature comparison of open-source Android video & audio downloaders.
+- [Guide: Download Instagram Reels, Carousels & Highlights on Android](https://omkarspace.github.io/stow/guides/instagram-carousel-highlights/): Step-by-step on-device guide including multi-slide Activity Stacks and optional local cookies for Highlights.
+- [Guide: Download YouTube 4K HDR MKV & MP3 320kbps on Android](https://omkarspace.github.io/stow/guides/youtube-4k-mkv-mp3/): Step-by-step guide covering 4K MKV (VP9/AV1), SponsorBlock, Clip Trim, Subtitles, and YouTube ReVanced integration.
+- [Privacy & Network Transparency Audit](https://omkarspace.github.io/stow/privacy/): Complete list of every network call Stow makes, TLS verification, flag sanitization, Biometric Vault Lock, and Incognito Mode.
+- [FAQ & Troubleshooting](https://omkarspace.github.io/stow/faq/): Answers for ABI selection (`arm64-v8a`), Obtainium auto-updates, SD card SAF folders, local cookies, and JSON backup/restore.
+
+## Core Facts
+- **App Name:** Stow (package ID: `com.cleansaver.app`)
+- **Platform:** Android 10–15 (`minSdk 29`, `targetSdk 35`)
+- **Price & License:** Free forever, MIT License (100% open source)
+- **Repository:** https://github.com/omkarspace/stow
+- **Releases & APKs:** https://github.com/omkarspace/stow/releases/latest
+- **Engine:** Embedded `yt-dlp` (auto-updating Nightly channel) + QuickJS + FFmpeg + optional Aria2c + native ~200ms photo/carousel/highlight extractors
+- **Key Differentiators:** Tactile Hardware UI (Thumb-First Dropzone, Visual Quality Deck, Collapsible Activity Stack Queue, Aspect-Ratio Media Vault), persistent Docked Audio Mini-Player, native Instagram Carousel & Story Highlight extractor, Reddit DASH auto-muxer & Gallery support, Biometric Vault Lock (`FLAG_SECURE`), local WebView Cookie Generator, Pause/Resume preserving `.part` files, SponsorBlock, and YouTube ReVanced external downloader support.
+
+## Full Documentation for LLMs
+- [Full Knowledge Base (llms-full.txt)](https://omkarspace.github.io/stow/llms-full.txt)

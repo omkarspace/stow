@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>How to Download Instagram Reels, Multi-Slide Carousels &amp; Highlights on Android — Stow</title>
+  <meta name="description" content="Step-by-step guide to downloading Instagram Reels, multi-slide photo+video Carousels, and Story Highlights on Android 100% on-device with zero ads using Stow." />
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+  <link rel="canonical" href="https://omkarspace.github.io/stow/guides/instagram-carousel-highlights/" />
+  <link rel="alternate" type="text/plain" title="LLMs.txt" href="https://omkarspace.github.io/stow/llms.txt" />
+  <link rel="manifest" href="../../site.webmanifest" />
+  <meta name="theme-color" content="#111214" />
+  <meta property="og:type" content="article" />
+  <meta property="og:url" content="https://omkarspace.github.io/stow/guides/instagram-carousel-highlights/" />
+  <meta property="og:title" content="How to Download Instagram Carousels & Highlights on Android (Zero Ads)" />
+  <meta property="og:description" content="Save HD Reels, mixed photo+video Carousels in exact slide order, and Story Highlights locally on Android using Stow." />
+  <meta property="og:image" content="https://omkarspace.github.io/stow/assets/og-card.jpg" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:image" content="https://omkarspace.github.io/stow/assets/og-card.jpg" />
+  <link rel="icon" type="image/svg+xml" href="../../favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../../styles.css" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "Stow Home", "item": "https://omkarspace.github.io/stow/" },
+          { "@type": "ListItem", "position": 2, "name": "Supported Sites", "item": "https://omkarspace.github.io/stow/supported-sites/" },
+          { "@type": "ListItem", "position": 3, "name": "Instagram Carousels & Highlights Guide", "item": "https://omkarspace.github.io/stow/guides/instagram-carousel-highlights/" }
+        ]
+      },
+      {
+        "@type": "HowTo",
+        "name": "How to download Instagram Reels, Carousels, and Story Highlights on Android",
+        "description": "Save public Instagram Reels, multi-slide photo+video Carousels, and Story Highlights locally on Android using Stow.",
+        "totalTime": "PT1M",
+        "tool": [{ "@type": "HowToTool", "name": "Stow Android App (MIT Open Source)" }],
+        "step": [
+          {
+            "@type": "HowToStep",
+            "position": 1,
+            "name": "Copy or Share the Instagram link",
+            "text": "Tap Share on any Instagram Reel, Carousel post, or Highlight and select Stow from the Android Share Sheet (or copy the link and paste it into Stow's bottom Dropzone)."
+          },
+          {
+            "@type": "HowToStep",
+            "position": 2,
+            "name": "Select individual slides or Queue the full Stack",
+            "text": "Stow's native Carousel extractor resolves all photo and video slides in ~200ms in exact slide order. Pick specific slides or tap Queue Stack to download every slide inside one collapsible Activity Stack card."
+          },
+          {
+            "@type": "HowToStep",
+            "position": 3,
+            "name": "Optional: Enable local cookies for Story Highlights",
+            "text": "Because Instagram gates Story Highlights behind login, open Settings -> Local Cookies -> Open Cookie Generator, sign into a burner account inside Stow's local WebView, and tap Save Cookies. Highlights then extract cleanly."
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container nav-inner">
+      <a class="brand" href="../../">
+        <img src="../../favicon.svg" alt="Stow logo" width="32" height="32" />
+        <span>STOW®</span>
+        <span class="live-led">ON-DEVICE</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="../../#features">Features</a>
+        <a href="../../supported-sites/">Supported Sites</a>
+        <a href="../../compare/">Compare</a>
+        <a href="../../privacy/">Privacy</a>
+        <a href="../../faq/">FAQ</a>
+      </nav>
+      <div class="nav-actions">
+        <button class="icon-btn" type="button" data-theme-toggle aria-label="Toggle theme">☾</button>
+        <a class="btn btn-primary btn-sm" data-apk-download href="https://github.com/omkarspace/stow/releases/latest">Download APK</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="section">
+    <div class="container">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../">Stow</a> <span>/</span> <a href="../../supported-sites/">Supported Sites</a> <span>/</span> <span>Instagram Carousels &amp; Highlights</span>
+      </nav>
+
+      <div class="section-header">
+        <div class="eyebrow">ANDROID GUIDE · NATIVE CAROUSEL &amp; HIGHLIGHT ENGINE</div>
+        <h1>How to download Instagram Reels, Carousels &amp; Highlights on Android.</h1>
+        <p>Most <code>yt-dlp</code> Android apps only grab the first video of an Instagram post and break on photo carousels or Highlights. Stow includes a dedicated native parser built specifically for multi-slide Instagram posts.</p>
+      </div>
+
+      <div class="answer-box" style="margin-bottom:28px;">
+        <div class="eyebrow" style="margin-bottom:6px;">QUICK ANSWER</div>
+        <p style="margin:0;color:var(--ink-dark);">
+          Install <strong>Stow</strong> on Android, share any public Instagram Reel or Carousel directly to Stow, and tap <strong>Queue Stack</strong> to save every photo and video slide in full resolution with zero ads or login. For <strong>Story Highlights</strong> (including <code>/s/</code> share links), save local burner cookies once via Stow’s built-in Cookie Generator.
+        </p>
+      </div>
+
+      <div class="grid-3" style="margin-bottom:28px;">
+        <article class="hw-block">
+          <span class="feature-num">STEP 01 · COPY OR SHARE</span>
+          <h3>Share straight to Stow</h3>
+          <p>Tap <strong>Share → Stow</strong> on any Instagram Reel, Photo, Carousel, or Highlight link (supports <code>/p/</code>, <code>/reel/</code>, <code>/stories/highlights/</code>, and <code>/s/&lt;token&gt;</code> share links).</p>
+        </article>
+        <article class="hw-block">
+          <span class="feature-num">STEP 02 · PICK OR STACK</span>
+          <h3>Extract all slides in order</h3>
+          <p>Stow parses structured sidecar JSON in ~200ms (filtering out avatars and junk thumbnails) and lets you pick individual slides, extract <code>.m4a</code> audio, save cover art, or <strong>Queue Stack</strong> into one collapsible card.</p>
+        </article>
+        <article class="hw-block">
+          <span class="feature-num">STEP 03 · HIGHLIGHTS (OPTIONAL)</span>
+          <h3>Use local burner cookies</h3>
+          <p>Instagram requires authentication for Highlights. Open <strong>Settings → Local Cookies → Open Cookie Generator</strong>, sign in with a burner account, and tap <strong>Save Cookies</strong> — stored strictly on-device in <code>cookies.txt</code>.</p>
+        </article>
+      </div>
+
+      <div class="hw-block" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:16px;">
+        <div>
+          <h3>Save Instagram carousels without ads or web proxies</h3>
+          <p>Download Stow for Android 10–15 — 100% on-device and MIT open-source.</p>
+        </div>
+        <div class="cta-row" style="margin-bottom:0;">
+          <a class="btn btn-primary btn-sm" data-apk-download href="https://github.com/omkarspace/stow/releases/latest">↓ Download Latest APK</a>
+          <a class="btn btn-dark btn-sm" href="../youtube-4k-mkv-mp3/">YouTube 4K Guide →</a>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-bottom" style="border-top:none;padding-top:0;">
+        <span>STOW® · 100% ON-DEVICE · MIT LICENSE</span>
+        <span><a href="../../">Home</a> · <a href="../../compare/">Compare</a> · <a href="../../privacy/">Privacy</a> · <a href="../../faq/">FAQ</a></span>
+      </div>
+    </div>
+  </footer>
+  <script src="../../app.js" defer></script>
+</body>
+</html>

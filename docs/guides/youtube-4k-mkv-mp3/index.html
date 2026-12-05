@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>How to Download YouTube 4K HDR MKV &amp; MP3 320kbps Audio on Android — Stow</title>
+  <meta name="description" content="Download YouTube 4K HDR MKV (VP9/AV1), 1080p MP4, Playlists, Subtitles, SponsorBlock-trimmed videos, and MP3 320k / FLAC audio 100% locally on Android with Stow and YouTube ReVanced." />
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+  <link rel="canonical" href="https://omkarspace.github.io/stow/guides/youtube-4k-mkv-mp3/" />
+  <link rel="alternate" type="text/plain" title="LLMs.txt" href="https://omkarspace.github.io/stow/llms.txt" />
+  <link rel="manifest" href="../../site.webmanifest" />
+  <meta name="theme-color" content="#111214" />
+  <meta property="og:type" content="article" />
+  <meta property="og:url" content="https://omkarspace.github.io/stow/guides/youtube-4k-mkv-mp3/" />
+  <meta property="og:title" content="How to Download YouTube 4K MKV & MP3 320k on Android (yt-dlp + QuickJS)" />
+  <meta property="og:description" content="Fast ~1.2s metadata fetch, 4K HDR MKV, SponsorBlock removal, clip trimming, playlists, and 1-tap YouTube ReVanced integration." />
+  <meta property="og:image" content="https://omkarspace.github.io/stow/assets/og-card.jpg" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:image" content="https://omkarspace.github.io/stow/assets/og-card.jpg" />
+  <link rel="icon" type="image/svg+xml" href="../../favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../../styles.css" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "Stow Home", "item": "https://omkarspace.github.io/stow/" },
+          { "@type": "ListItem", "position": 2, "name": "Supported Sites", "item": "https://omkarspace.github.io/stow/supported-sites/" },
+          { "@type": "ListItem", "position": 3, "name": "YouTube 4K MKV & MP3 Guide", "item": "https://omkarspace.github.io/stow/guides/youtube-4k-mkv-mp3/" }
+        ]
+      },
+      {
+        "@type": "HowTo",
+        "name": "How to download YouTube 4K HDR MKV and MP3 320kbps on Android using Stow",
+        "description": "Save 4K HDR MKV videos, 1080p MP4, playlists, or MP3 320kbps / FLAC audio locally on Android with embedded yt-dlp Nightly, QuickJS, and FFmpeg.",
+        "totalTime": "PT1M",
+        "tool": [{ "@type": "HowToTool", "name": "Stow Android App" }],
+        "step": [
+          {
+            "@type": "HowToStep",
+            "position": 1,
+            "name": "Share or paste the YouTube link",
+            "text": "Share any YouTube video, Short, Music track, or Playlist to Stow — or configure YouTube ReVanced external downloader package name to com.cleansaver.app."
+          },
+          {
+            "@type": "HowToStep",
+            "position": 2,
+            "name": "Pick 4K MKV, 1080p MP4, or MP3/FLAC in the Quality Deck",
+            "text": "Toggle MKV for native VP9/AV1 4K HDR streams, or switch to the AUDIO tab for MP3 320kbps, M4A Original, or FLAC with embedded cover art."
+          },
+          {
+            "@type": "HowToStep",
+            "position": 3,
+            "name": "Enable optional Trim, Subtitles, or SponsorBlock",
+            "text": "Use the Trim range slider to save just a clip, toggle embedded .srt subtitles or chapters, and turn on SponsorBlock in Settings to strip sponsor segments automatically."
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container nav-inner">
+      <a class="brand" href="../../">
+        <img src="../../favicon.svg" alt="Stow logo" width="32" height="32" />
+        <span>STOW®</span>
+        <span class="live-led">ON-DEVICE</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="../../#features">Features</a>
+        <a href="../../supported-sites/">Supported Sites</a>
+        <a href="../../compare/">Compare</a>
+        <a href="../../privacy/">Privacy</a>
+        <a href="../../faq/">FAQ</a>
+      </nav>
+      <div class="nav-actions">
+        <button class="icon-btn" type="button" data-theme-toggle aria-label="Toggle theme">☾</button>
+        <a class="btn btn-primary btn-sm" data-apk-download href="https://github.com/omkarspace/stow/releases/latest">Download APK</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="section">
+    <div class="container">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../">Stow</a> <span>/</span> <a href="../../supported-sites/">Supported Sites</a> <span>/</span> <span>YouTube 4K MKV &amp; MP3 Guide</span>
+      </nav>
+
+      <div class="section-header">
+        <div class="eyebrow">ANDROID GUIDE · YT-DLP NIGHTLY + QUICKJS + FFMPEG</div>
+        <h1>How to download YouTube 4K HDR MKV &amp; MP3 320kbps on Android.</h1>
+        <p>Stow uses a fast <code>android_vr</code> InnerTube path (~1.2s fetch) with automatic QuickJS EJS fallback and 24-hour Nightly updates so YouTube downloads stay fast and reliable.</p>
+      </div>
+
+      <div class="answer-box" style="margin-bottom:28px;">
+        <div class="eyebrow" style="margin-bottom:6px;">QUICK ANSWER</div>
+        <p style="margin:0;color:var(--ink-dark);">
+          Share any YouTube link to <strong>Stow</strong>, toggle <strong>MKV</strong> inside the Quality Deck for native 4K HDR (VP9/AV1) without re-encoding — or switch to <strong>AUDIO</strong> for <strong>MP3 320kbps</strong>, <strong>M4A</strong>, or <strong>FLAC</strong> playable immediately in Stow’s Docked Mini-Player.
+        </p>
+      </div>
+
+      <div class="grid-3" style="margin-bottom:28px;">
+        <article class="hw-block">
+          <span class="feature-num">STEP 01 · FAST FETCH</span>
+          <h3>Share or use ReVanced</h3>
+          <p>Paste a link into Stow’s thumb-first Dropzone, tap <strong>Share → Stow</strong>, or set YouTube ReVanced’s external downloader package name to <code>com.cleansaver.app</code>.</p>
+        </article>
+        <article class="hw-block">
+          <span class="feature-num">STEP 02 · QUALITY DECK</span>
+          <h3>Pick 4K MKV or MP3 320k</h3>
+          <p>Select <strong>4K (2160p) MKV</strong> for native VP9/AV1, <strong>1080p MP4</strong> for universal playback, or <strong>MP3 320k / M4A / FLAC</strong> with embedded album artwork and chapters.</p>
+        </article>
+        <article class="hw-block">
+          <span class="feature-num">STEP 03 · POWER CONTROLS</span>
+          <h3>Trim, Subs &amp; SponsorBlock</h3>
+          <p>Drag the visual <strong>Trim</strong> range slider to download only the exact segment you want, embed <code>.srt</code> subtitles (or save Subtitles Only), and strip sponsor reads via SponsorBlock.</p>
+        </article>
+      </div>
+
+      <div class="hw-block" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:16px;">
+        <div>
+          <h3>Download YouTube offline — zero ads, zero 720p cap</h3>
+          <p>Install Stow on Android 10–15 directly from GitHub Releases or Obtainium.</p>
+        </div>
+        <div class="cta-row" style="margin-bottom:0;">
+          <a class="btn btn-primary btn-sm" data-apk-download href="https://github.com/omkarspace/stow/releases/latest">↓ Download Latest APK</a>
+          <a class="btn btn-dark btn-sm" href="../../compare/">Compare vs. Seal &amp; YTDLnis →</a>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-bottom" style="border-top:none;padding-top:0;">
+        <span>STOW® · 100% ON-DEVICE · MIT LICENSE</span>
+        <span><a href="../../">Home</a> · <a href="../../compare/">Compare</a> · <a href="../../privacy/">Privacy</a> · <a href="../../faq/">FAQ</a></span>
+      </div>
+    </div>
+  </footer>
+  <script src="../../app.js" defer></script>
+</body>
+</html>

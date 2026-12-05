@@ -860,6 +860,48 @@ details.faq-item .faq-body {
   color: var(--ink-dark-muted);
 }
 
+/* Answer-First AEO/GEO Box & Spec Strip */
+.answer-box {
+  background: var(--charcoal);
+  color: var(--ink-dark);
+  border: 1px solid var(--gunmetal);
+  border-left: 4px solid var(--vermilion);
+  border-radius: var(--radius-lg);
+  padding: 20px 22px;
+}
+
+.spec-strip {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.spec-cell {
+  background: var(--graphite);
+  border: 1px solid var(--gunmetal);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.spec-cell .k {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  color: var(--ink-dark-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  display: block;
+}
+
+.spec-cell .v {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.94rem;
+  color: var(--ink-dark);
+  margin-top: 3px;
+  display: block;
+}
+
 /* Responsive */
 @media (max-width: 960px) {
   .hero-grid,
@@ -868,10 +910,18 @@ details.faq-item .faq-body {
   .footer-grid {
     grid-template-columns: 1fr;
   }
-  .grid-2 {
-    grid-template-columns: 1fr;
+  .grid-2,
+  .spec-strip {
+    grid-template-columns: 1fr 1fr;
   }
   .nav-links {
     display: none;
+  }
+}
+
+@media (max-width: 600px) {
+  .grid-2,
+  .spec-strip {
+    grid-template-columns: 1fr;
   }
 }
