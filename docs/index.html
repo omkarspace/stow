@@ -31,7 +31,8 @@
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=optional" rel="stylesheet" media="print" onload="this.media='all'" />
+  <noscript><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=optional" rel="stylesheet" /></noscript>
   <link rel="stylesheet" href="./styles.css" />
 
   <!-- Structured Data: WebSite + SoftwareApplication + HowTo + FAQPage -->
@@ -220,8 +221,8 @@
           </div>
 
           <div style="margin-top:20px;display:flex;align-items:center;flex-wrap:wrap;gap:12px;">
-            <a href="https://www.producthunt.com/products/stow-4?embed=true&amp;utm_source=badge-featured&amp;utm_medium=badge&amp;utm_campaign=badge-stow-4" target="_blank" rel="noopener noreferrer" style="display:inline-flex;line-height:0;">
-              <img alt="Stow - 100% on-device Android downloader for 1,000+ sites | Product Hunt" width="250" height="54" src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1344993&amp;theme=dark&amp;t=1796494530154" style="max-width:100%;height:auto;border-radius:10px;" />
+            <a href="https://www.producthunt.com/products/stow-4?embed=true&amp;utm_source=badge-featured&amp;utm_medium=badge&amp;utm_campaign=badge-stow-4" target="_blank" rel="noopener noreferrer" style="display:inline-flex;width:250px;height:54px;max-width:100%;line-height:0;">
+              <img alt="Stow - 100% on-device Android downloader for 1,000+ sites | Product Hunt" width="250" height="54" src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1344993&amp;theme=dark&amp;t=1796494530154" style="display:block;width:250px;height:54px;max-width:100%;aspect-ratio:250/54;border-radius:10px;" />
             </a>
           </div>
         </div>
@@ -407,7 +408,7 @@
                 </div>
               </div>
 
-              <div class="phone-nav" role="tablist" aria-label="Phone bottom navigation">
+              <div class="phone-nav" role="group" aria-label="Phone bottom navigation">
                 <button class="on" type="button" data-phone-nav="stow" data-phone-jump="home">STOW</button>
                 <button type="button" data-phone-nav="queue" data-phone-jump="queue">QUEUE</button>
                 <button type="button" data-phone-nav="vault" data-phone-jump="vault">VAULT</button>
@@ -425,17 +426,17 @@
         <div class="flow-strip reveal">
           <div class="flow-step">
             <span class="feature-num">01 / SHARE</span>
-            <h3>Share from any Android app</h3>
+            <h2>Share from any Android app</h2>
             <p>Tap <strong>Share → Stow</strong> from YouTube, Instagram, TikTok, Reddit, or X — or paste a batch of links in the bottom Dropzone.</p>
           </div>
           <div class="flow-step">
             <span class="feature-num">02 / PICK</span>
-            <h3>Choose format in Quality Deck</h3>
+            <h2>Choose format in Quality Deck</h2>
             <p>Pick 4K HDR MKV, 1080p MP4, MP3 320k, FLAC, or Stack all carousel slides — with 1-tap Trim, Subtitles &amp; SponsorBlock.</p>
           </div>
           <div class="flow-step">
             <span class="feature-num">03 / STOW</span>
-            <h3>Saved locally forever</h3>
+            <h2>Saved locally forever</h2>
             <p>Extracted 100% on-device via <code>yt-dlp</code> + <code>FFmpeg</code> straight to your Gallery, SD card, or biometric Media Vault.</p>
           </div>
         </div>
@@ -825,12 +826,12 @@
           <p style="color:var(--ink-dark-muted);font-size:.9rem;margin:0 0 14px;max-width:320px;">
             Free, open-source, 100% on-device universal media downloader for Android. Built with Kotlin, Jetpack Compose, yt-dlp, QuickJS &amp; FFmpeg.
           </p>
-          <a href="https://www.producthunt.com/products/stow-4?embed=true&amp;utm_source=badge-featured&amp;utm_medium=badge&amp;utm_campaign=badge-stow-4" target="_blank" rel="noopener noreferrer" style="display:inline-flex;line-height:0;">
-            <img alt="Stow - 100% on-device Android downloader for 1,000+ sites | Product Hunt" width="210" height="45" src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1344993&amp;theme=dark&amp;t=1796494530154" style="max-width:100%;height:auto;border-radius:8px;" />
+          <a href="https://www.producthunt.com/products/stow-4?embed=true&amp;utm_source=badge-featured&amp;utm_medium=badge&amp;utm_campaign=badge-stow-4" target="_blank" rel="noopener noreferrer" style="display:inline-flex;width:210px;height:45px;max-width:100%;line-height:0;">
+            <img alt="Stow - 100% on-device Android downloader for 1,000+ sites | Product Hunt" width="210" height="45" loading="lazy" src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1344993&amp;theme=dark&amp;t=1796494530154" style="display:block;width:210px;height:45px;max-width:100%;aspect-ratio:210/45;border-radius:8px;" />
           </a>
         </div>
         <div class="footer-col">
-          <h4>Product &amp; Guides</h4>
+          <p class="footer-heading">Product &amp; Guides</p>
           <ul>
             <li><a href="./supported-sites/">Supported Sites (1,000+)</a></li>
             <li><a href="./compare/">Stow vs. Seal &amp; YTDLnis</a></li>
@@ -839,7 +840,7 @@
           </ul>
         </div>
         <div class="footer-col">
-          <h4>Trust &amp; Help</h4>
+          <p class="footer-heading">Trust &amp; Help</p>
           <ul>
             <li><a href="./privacy/">Privacy &amp; Network Audit</a></li>
             <li><a href="./faq/">FAQ</a></li>
@@ -848,7 +849,7 @@
           </ul>
         </div>
         <div class="footer-col">
-          <h4>Open Source</h4>
+          <p class="footer-heading">Open Source</p>
           <ul>
             <li><a href="https://github.com/omkarspace/stow" target="_blank" rel="noopener">GitHub Repository</a></li>
             <li><a href="https://github.com/omkarspace/stow/releases/latest" target="_blank" rel="noopener">Latest Release</a></li>

@@ -26,9 +26,27 @@
   --radius-lg: 18px;
   --radius-md: 12px;
   --radius-sm: 8px;
-  --font-display: 'Space Grotesk', system-ui, -apple-system, sans-serif;
-  --font-body: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-display: 'Space Grotesk', 'Space Grotesk Fallback', system-ui, -apple-system, sans-serif;
+  --font-body: 'Plus Jakarta Sans', 'Plus Jakarta Sans Fallback', system-ui, -apple-system, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+}
+
+@font-face {
+  font-family: 'Space Grotesk Fallback';
+  src: local('Arial'), local('Helvetica Neue'), local('DejaVu Sans');
+  ascent-override: 97%;
+  descent-override: 25%;
+  line-gap-override: 0%;
+  size-adjust: 104%;
+}
+
+@font-face {
+  font-family: 'Plus Jakarta Sans Fallback';
+  src: local('Arial'), local('Helvetica Neue'), local('DejaVu Sans');
+  ascent-override: 97%;
+  descent-override: 25%;
+  line-gap-override: 0%;
+  size-adjust: 102%;
 }
 
 [data-theme="dark"] {
@@ -243,7 +261,7 @@ a {
 
 .btn-primary {
   background: var(--vermilion);
-  color: #FFFFFF;
+  color: var(--charcoal);
 }
 
 .btn-primary:hover {
@@ -392,7 +410,7 @@ a {
 
 .phone-tab.active {
   background: var(--vermilion);
-  color: #FFFFFF;
+  color: var(--charcoal);
 }
 
 .phone-frame {
@@ -959,9 +977,11 @@ details.faq-item .faq-body {
   margin-bottom: 32px;
 }
 
-.footer-col h4 {
+.footer-col h4,
+.footer-col .footer-heading {
   font-family: var(--font-mono);
   font-size: 0.74rem;
+  font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: var(--vermilion);
@@ -1089,6 +1109,7 @@ details.faq-item .faq-body {
   position: relative;
 }
 
+.flow-step h2,
 .flow-step h3 {
   font-family: var(--font-display);
   margin: 0 0 8px;
