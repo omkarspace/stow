@@ -111,37 +111,6 @@ fun StowCanvasHeader(
 }
 
 @Composable
-fun StowTopBarBlock(
-    badgeText: String,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(26.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, StowPineMuted.copy(alpha = 0.5f))
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 22.dp, vertical = 18.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = "STOW®",
-                style = MaterialTheme.typography.headlineMedium.copy(
-                    fontWeight = FontWeight.Light,
-                    letterSpacing = 1.4.sp
-                ),
-                color = StowInkOnDark
-            )
-            StowLavenderBadge(text = badgeText)
-        }
-    }
-}
-
-@Composable
 fun StowDarkBlock(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit

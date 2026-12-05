@@ -71,6 +71,8 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
+import com.cleansaver.app.core.util.AndroidIntentHelper
+import com.cleansaver.app.core.util.FormatUtils
 import com.cleansaver.app.ui.theme.StowInkMutedOnDark
 import com.cleansaver.app.ui.theme.StowInkOnDark
 import com.cleansaver.app.ui.theme.StowLavender
@@ -473,18 +475,12 @@ fun MediaPreviewDialog(
                     if (isLocalContent) {
                         IconButton(
                             onClick = {
-                                try {
-                                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                        type = when {
-                                            isAudio -> "audio/*"
-                                            isVideo -> "video/*"
-                                            else -> "image/*"
-                                        }
-                                        putExtra(Intent.EXTRA_STREAM, Uri.parse(mediaUriOrUrl))
-                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                    }
-                                    context.startActivity(Intent.createChooser(shareIntent, "Share Media"))
-                                } catch (_: Exception) {}
+                                val mime = when {
+                                    isAudio -> "audio/*"
+                                    isVideo -> "video/*"
+                                    else -> "image/*"
+                                }
+                                AndroidIntentHelper.shareMedia(context, mediaUriOrUrl, mime)
                             },
                             modifier = Modifier
                                 .size(40.dp)
@@ -499,9 +495,4 @@ fun MediaPreviewDialog(
     }
 }
 
-private fun formatTimeMs(ms: Long): String {
-    val totalSec = (ms / 1000L).coerceAtLeast(0L)
-    val mins = totalSec / 60
-    val secs = totalSec % 60
-    return String.format("%02d:%02d", mins, secs)
-}
+private fun formatTimeMs(ms: Long): String = FormatUtils.formatTimeMs(ms)

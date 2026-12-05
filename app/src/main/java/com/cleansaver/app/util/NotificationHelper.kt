@@ -6,12 +6,11 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.content.pm.ServiceInfo
 import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
-import androidx.work.ForegroundInfo
 import com.cleansaver.app.R
+import com.cleansaver.app.core.config.AppConfig
 import com.cleansaver.app.service.DownloadCancelReceiver
 import com.cleansaver.app.ui.home.MainActivity
 import java.util.concurrent.ConcurrentHashMap
@@ -74,28 +73,6 @@ object NotificationHelper {
             .build()
     }
 
-    fun createForegroundInfo(context: Context, progressText: String): ForegroundInfo {
-        createNotificationChannel(context)
-
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setContentTitle("Stow")
-            .setContentText(progressText)
-            .setSmallIcon(R.drawable.ic_notification)
-            .setOngoing(true)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
-            .build()
-
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            ForegroundInfo(
-                NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-            )
-        } else {
-            ForegroundInfo(NOTIFICATION_ID, notification)
-        }
-    }
-
     fun notifyTaskProgress(
         context: Context,
         taskId: String,
@@ -108,8 +85,11 @@ object NotificationHelper {
             val prevTime = lastProgressTime[taskId] ?: 0L
             val prevPct = lastProgressPct[taskId] ?: -10
             val clamped = percent.coerceIn(0, 100)
-            // Throttle notifications to at most every 500ms or 5% step so Android never drops updates
-            if (clamped < 100 && (now - prevTime < 500L) && abs(clamped - prevPct) < 5) {
+            // Throttle notifications so Android never drops updates
+            if (clamped < 100 &&
+                (now - prevTime < AppConfig.NOTIFICATION_THROTTLE_MS) &&
+                abs(clamped - prevPct) < AppConfig.NOTIFICATION_MIN_DELTA_PCT
+            ) {
                 return
             }
             lastProgressTime[taskId] = now

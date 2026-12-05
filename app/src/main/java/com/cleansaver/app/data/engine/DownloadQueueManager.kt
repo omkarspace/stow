@@ -5,6 +5,8 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import com.cleansaver.app.core.config.AppConfig
+import com.cleansaver.app.core.error.AppErrorMapper
 import com.cleansaver.app.data.local.QueueTaskDao
 import com.cleansaver.app.data.local.QueueTaskEntity
 import com.cleansaver.app.domain.model.AppError
@@ -271,13 +273,10 @@ class DownloadQueueManager(
                             )
                         }
                     } else {
-                        val errText = when (appErr) {
-                            is AppError.YouTubeBotCheck -> "YouTube bot check — update yt-dlp to Nightly or add cookies in Settings"
-                            is AppError.CookiesRequired -> "Sign-in / cookies required — import cookies.txt in Settings"
-                            is AppError.InsufficientStorage -> "Low storage — free up at least 50 MB and retry"
-                            is AppError.NoInternet -> "No internet connection"
-                            else -> result.exceptionOrNull()?.message ?: "Download failed"
-                        }
+                        val errText = AppErrorMapper.toQueueShortMessage(
+                            error = appErr,
+                            rawFallback = result.exceptionOrNull()?.message
+                        )
                         updateTask(task.id, persist = true) {
                             it.copy(
                                 status = QueueTaskStatus.FAILED,

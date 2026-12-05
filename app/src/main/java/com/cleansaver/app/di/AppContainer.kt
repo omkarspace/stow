@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.room.Room
+import com.cleansaver.app.core.config.AppConfig
 import com.cleansaver.app.data.engine.DownloadQueueManager
 import com.cleansaver.app.data.engine.YtDlpEngine
 import com.cleansaver.app.data.extractor.EmbedHttpExtractor
@@ -16,16 +17,19 @@ import com.cleansaver.app.data.local.DownloadedMediaDao
 import com.cleansaver.app.data.local.MIGRATION_3_4
 import com.cleansaver.app.data.local.MediaStoreWriter
 import com.cleansaver.app.data.local.QueueTaskDao
+import com.cleansaver.app.data.remote.api.GitHubReleaseApi
+import com.cleansaver.app.data.remote.api.HttpApiClient
+import com.cleansaver.app.data.remote.api.RemoteConfigApi
 import com.cleansaver.app.data.repository.LibraryRepositoryImpl
 import com.cleansaver.app.data.repository.MediaRepositoryImpl
 import com.cleansaver.app.data.repository.RemoteConfigRepositoryImpl
 import com.cleansaver.app.data.repository.UserPrefsRepositoryImpl
-import com.cleansaver.app.data.worker.CleanSaverWorkerFactory
 import com.cleansaver.app.domain.repository.LibraryRepository
 import com.cleansaver.app.domain.repository.MediaRepository
 import com.cleansaver.app.domain.repository.RemoteConfigRepository
 import com.cleansaver.app.domain.repository.UserPrefsRepository
 import com.cleansaver.app.domain.usecase.DownloadMediaUseCase
+import com.cleansaver.app.domain.usecase.EnqueuePlaylistUseCase
 import com.cleansaver.app.domain.usecase.ExtractMediaUseCase
 import com.cleansaver.app.domain.usecase.RefreshConfigUseCase
 import com.cleansaver.app.domain.usecase.ValidateUrlUseCase
@@ -41,6 +45,11 @@ import java.util.concurrent.TimeUnit
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "stow_prefs")
 
+/**
+ * Manual dependency injection container for Stow.
+ * Keeps startup lightweight via lazy singletons with clear layer separation:
+ * Core/Network -> API -> Persistence/Engine -> Repositories -> Use Cases.
+ */
 class AppContainer(private val context: Context) {
 
     val applicationScope: CoroutineScope by lazy {
@@ -70,15 +79,29 @@ class AppContainer(private val context: Context) {
 
     val okHttpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
-            .connectTimeout(10, TimeUnit.SECONDS)
-            .readTimeout(15, TimeUnit.SECONDS)
+            .connectTimeout(AppConfig.HTTP_CONNECT_TIMEOUT_SEC, TimeUnit.SECONDS)
+            .readTimeout(AppConfig.HTTP_READ_TIMEOUT_SEC, TimeUnit.SECONDS)
             .build()
     }
 
-    val appUpdateChecker: AppUpdateChecker by lazy {
-        AppUpdateChecker(okHttpClient, json)
+    // Scalable API Layer
+    val httpApiClient: HttpApiClient by lazy {
+        HttpApiClient(okHttpClient, json)
     }
 
+    val gitHubReleaseApi: GitHubReleaseApi by lazy {
+        GitHubReleaseApi(httpApiClient)
+    }
+
+    val remoteConfigApi: RemoteConfigApi by lazy {
+        RemoteConfigApi(httpApiClient)
+    }
+
+    val appUpdateChecker: AppUpdateChecker by lazy {
+        AppUpdateChecker(gitHubReleaseApi)
+    }
+
+    // Local Persistence
     val database: CleanSaverDatabase by lazy {
         Room.databaseBuilder(
             context.applicationContext,
@@ -102,14 +125,20 @@ class AppContainer(private val context: Context) {
         context.dataStore
     }
 
+    // Repositories
     val userPrefsRepository: UserPrefsRepository by lazy {
         UserPrefsRepositoryImpl(dataStore)
     }
 
     val remoteConfigRepository: RemoteConfigRepository by lazy {
-        RemoteConfigRepositoryImpl(context, dataStore, okHttpClient, json)
+        RemoteConfigRepositoryImpl(context, dataStore, remoteConfigApi, json)
     }
 
+    val libraryRepository: LibraryRepository by lazy {
+        LibraryRepositoryImpl(context, downloadedMediaDao)
+    }
+
+    // Extractors & Media Engine
     val embedHttpExtractor: EmbedHttpExtractor by lazy {
         EmbedHttpExtractor(okHttpClient)
     }
@@ -157,10 +186,6 @@ class AppContainer(private val context: Context) {
         )
     }
 
-    val validateUrlUseCase: ValidateUrlUseCase by lazy {
-        ValidateUrlUseCase()
-    }
-
     val mediaRepository: MediaRepository by lazy {
         MediaRepositoryImpl(
             context = context,
@@ -174,8 +199,9 @@ class AppContainer(private val context: Context) {
         )
     }
 
-    val libraryRepository: LibraryRepository by lazy {
-        LibraryRepositoryImpl(context, downloadedMediaDao)
+    // Domain Use Cases
+    val validateUrlUseCase: ValidateUrlUseCase by lazy {
+        ValidateUrlUseCase()
     }
 
     val extractMediaUseCase: ExtractMediaUseCase by lazy {
@@ -186,11 +212,11 @@ class AppContainer(private val context: Context) {
         DownloadMediaUseCase(mediaRepository)
     }
 
-    val refreshConfigUseCase: RefreshConfigUseCase by lazy {
-        RefreshConfigUseCase(remoteConfigRepository)
+    val enqueuePlaylistUseCase: EnqueuePlaylistUseCase by lazy {
+        EnqueuePlaylistUseCase(downloadQueueManager)
     }
 
-    val workerFactory: CleanSaverWorkerFactory by lazy {
-        CleanSaverWorkerFactory(mediaStoreWriter, downloadedMediaDao, json)
+    val refreshConfigUseCase: RefreshConfigUseCase by lazy {
+        RefreshConfigUseCase(remoteConfigRepository)
     }
 }

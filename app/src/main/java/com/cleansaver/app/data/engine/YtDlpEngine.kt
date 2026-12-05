@@ -2,6 +2,9 @@ package com.cleansaver.app.data.engine
 
 import android.content.Context
 import com.cleansaver.app.CleanSaverApplication
+import com.cleansaver.app.core.config.AppConfig
+import com.cleansaver.app.core.error.AppErrorMapper
+import com.cleansaver.app.core.util.FormatUtils
 import com.cleansaver.app.data.local.DownloadedMediaDao
 import com.cleansaver.app.data.local.DownloadedMediaEntity
 import com.cleansaver.app.data.local.MediaStoreWriter
@@ -55,17 +58,7 @@ data class StowMediaInfo(
     val alreadyInLibrary: Boolean = false,
     val infoJsonPath: String? = null
 ) {
-    fun formattedDuration(): String {
-        if (durationSec <= 0) return ""
-        val hours = durationSec / 3600
-        val mins = (durationSec % 3600) / 60
-        val secs = durationSec % 60
-        return if (hours > 0) {
-            String.format("%d:%02d:%02d", hours, mins, secs)
-        } else {
-            String.format("%d:%02d", mins, secs)
-        }
-    }
+    fun formattedDuration(): String = FormatUtils.formatDurationSec(durationSec)
 }
 
 @Serializable
@@ -763,48 +756,10 @@ class YtDlpEngine(
         }
     }
 
-    private fun sanitizeFileName(raw: String, maxLen: Int): String {
-        return raw.replace(illegalFsChars, "")
-            .replace(Regex("""\s+"""), " ")
-            .trim()
-            .take(maxLen)
-            .trimEnd('.', ' ')
-    }
+    private fun sanitizeFileName(raw: String, maxLen: Int): String = FormatUtils.sanitizeFileName(raw, maxLen)
 
-    private fun mapYtDlpError(msg: String): CustomThrowable {
-        val error = when {
-            msg.contains("Sign in to confirm you", ignoreCase = true) ||
-                msg.contains("not a bot", ignoreCase = true) ||
-                msg.contains("JavaScript runtime", ignoreCase = true) ||
-                msg.contains("PO Token", ignoreCase = true) ->
-                AppError.YouTubeBotCheck
-            msg.contains("cookies", ignoreCase = true) ||
-                msg.contains("age-restricted", ignoreCase = true) ||
-                msg.contains("login required", ignoreCase = true) ||
-                msg.contains("Log in to", ignoreCase = true) ->
-                AppError.CookiesRequired
-            msg.contains("Private video", ignoreCase = true) ||
-                msg.contains("private account", ignoreCase = true) ->
-                AppError.PrivateAccountNotSupported
-            msg.contains("404", ignoreCase = true) ||
-                msg.contains("not found", ignoreCase = true) ||
-                msg.contains("unavailable", ignoreCase = true) ||
-                msg.contains("has been removed", ignoreCase = true) ->
-                AppError.PostNotFound
-            msg.contains("429", ignoreCase = true) ||
-                msg.contains("rate-limit", ignoreCase = true) ||
-                msg.contains("Too Many Requests", ignoreCase = true) ->
-                AppError.NetworkRateLimited
-            msg.contains("Unable to resolve host", ignoreCase = true) ||
-                msg.contains("Failed to establish", ignoreCase = true) ||
-                msg.contains("Temporary failure in name resolution", ignoreCase = true) ->
-                AppError.NoInternet
-            msg.contains("No space left", ignoreCase = true) ->
-                AppError.InsufficientStorage
-            else -> AppError.Unknown(msg.ifBlank { "Unable to fetch media info" })
-        }
-        return CustomThrowable(error)
-    }
+    private fun mapYtDlpError(msg: String): CustomThrowable =
+        CustomThrowable(AppErrorMapper.fromMessage(msg))
 
     companion object {
         const val FETCH_PROCESS_ID = "stow_fetch"
@@ -869,14 +824,6 @@ class YtDlpEngine(
             return videos.first()
         }
 
-        fun formatFileSize(bytes: Long): String {
-            if (bytes < 1024L) return "$bytes B"
-            val kb = bytes / 1024.0
-            if (kb < 1024.0) return String.format("%.0f KB", kb)
-            val mb = kb / 1024.0
-            if (mb < 1024.0) return String.format("%.1f MB", mb)
-            val gb = mb / 1024.0
-            return String.format("%.2f GB", gb)
-        }
+        fun formatFileSize(bytes: Long): String = FormatUtils.formatBytes(bytes)
     }
 }

@@ -56,6 +56,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.cleansaver.app.core.util.FormatUtils
 import com.cleansaver.app.data.engine.StowFormatOption
 import com.cleansaver.app.data.engine.StowMediaInfo
 import com.cleansaver.app.data.engine.YtDlpEngine
@@ -528,9 +529,4 @@ private fun TogglePill(
     }
 }
 
-private fun formatTrimSec(sec: Int): String {
-    val h = sec / 3600
-    val m = (sec % 3600) / 60
-    val s = sec % 60
-    return if (h > 0) String.format("%d:%02d:%02d", h, m, s) else String.format("%d:%02d", m, s)
-}
+private fun formatTrimSec(sec: Int): String = FormatUtils.formatDurationSec(sec).ifBlank { "0:00" }

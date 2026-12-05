@@ -1,7 +1,6 @@
 package com.cleansaver.app
 
 import android.app.Application
-import androidx.work.Configuration
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.decode.VideoFrameDecoder
@@ -16,7 +15,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 
-class CleanSaverApplication : Application(), Configuration.Provider, ImageLoaderFactory {
+class CleanSaverApplication : Application(), ImageLoaderFactory {
 
     lateinit var container: AppContainer
         private set
@@ -66,11 +65,6 @@ class CleanSaverApplication : Application(), Configuration.Provider, ImageLoader
             }
         }
     }
-
-    override val workManagerConfiguration: Configuration
-        get() = Configuration.Builder()
-            .setWorkerFactory(container.workerFactory)
-            .build()
 
     override fun newImageLoader(): ImageLoader {
         return ImageLoader.Builder(this)

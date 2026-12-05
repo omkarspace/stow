@@ -94,12 +94,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.cleansaver.app.core.util.AndroidIntentHelper
 import com.cleansaver.app.data.local.DownloadedMediaEntity
 import com.cleansaver.app.ui.components.MediaPreviewDialog
 import com.cleansaver.app.ui.components.StowCanvasHeader
 import com.cleansaver.app.ui.components.StowDarkBlock
 import com.cleansaver.app.ui.components.StowLavenderBadge
 import com.cleansaver.app.ui.home.formatBytes
+import com.cleansaver.app.ui.library.components.LibrarySelectionBar
+import com.cleansaver.app.ui.library.components.LibraryStorageBreakdownBar
 import com.cleansaver.app.ui.theme.ErrorRedDark
 import com.cleansaver.app.ui.theme.StowInkMutedOnDark
 import com.cleansaver.app.ui.theme.StowInkOnDark
@@ -179,51 +182,18 @@ fun LibraryScreen(
             // Lightweight Canvas-Direct Header (or Selection Bar)
             item(span = { GridItemSpan(maxLineSpan) }) {
                 if (inSelectionMode) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(20.dp),
-                        color = StowPineDark
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            IconButton(onClick = { viewModel.clearSelection() }) {
-                                Icon(Icons.Default.Close, contentDescription = "Cancel", tint = StowInkOnDark)
-                            }
-                            Text(
-                                text = "${state.selectedIds.size} selected",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = StowInkOnDark,
-                                modifier = Modifier.weight(1f)
-                            )
-                            TextButton(onClick = { viewModel.selectAllVisible() }) {
-                                Text("ALL", color = StowLavender, style = MaterialTheme.typography.labelSmall)
-                            }
-                            IconButton(onClick = {
-                                val uris = ArrayList(
-                                    visibleItems
-                                        .filter { state.selectedIds.contains(it.id) }
-                                        .map { Uri.parse(it.mediaStoreUri) }
-                                )
-                                if (uris.isNotEmpty()) {
-                                    try {
-                                        val shareIntent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
-                                            type = "*/*"
-                                            putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
-                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                        }
-                                        context.startActivity(Intent.createChooser(shareIntent, "Share ${uris.size} items"))
-                                    } catch (_: Exception) {}
-                                }
-                            }) {
-                                Icon(Icons.Default.Share, contentDescription = "Share selected", tint = StowLavender)
-                            }
-                            IconButton(onClick = { showBulkDeleteConfirm = true }) {
-                                Icon(Icons.Default.Delete, contentDescription = "Delete selected", tint = ErrorRedDark)
-                            }
-                        }
-                    }
+                    LibrarySelectionBar(
+                        selectedCount = state.selectedIds.size,
+                        onCancel = { viewModel.clearSelection() },
+                        onSelectAll = { viewModel.selectAllVisible() },
+                        onShareSelected = {
+                            val uris = visibleItems
+                                .filter { state.selectedIds.contains(it.id) }
+                                .map { it.mediaStoreUri }
+                            AndroidIntentHelper.shareMultipleMedia(context, uris)
+                        },
+                        onDeleteSelected = { showBulkDeleteConfirm = true }
+                    )
                 } else {
                     StowCanvasHeader(
                         title = "LIBRARY",
@@ -238,48 +208,12 @@ fun LibraryScreen(
 
             if (state.totalCount > 0 && state.totalSizeBytes > 0L) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    val total = state.totalSizeBytes.coerceAtLeast(1L).toFloat()
-                    val vidFrac = (state.videoSizeBytes / total).coerceIn(0f, 1f)
-                    val audFrac = (state.audioSizeBytes / total).coerceIn(0f, 1f)
-                    val imgFrac = (state.imageSizeBytes / total).coerceIn(0f, 1f)
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(7.dp)
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .background(StowPineElevated),
-                                horizontalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                if (vidFrac > 0.01f) {
-                                    Box(modifier = Modifier.weight(vidFrac).fillMaxSize().background(StowLavender))
-                                }
-                                if (audFrac > 0.01f) {
-                                    Box(modifier = Modifier.weight(audFrac).fillMaxSize().background(SuccessGreenDark))
-                                }
-                                if (imgFrac > 0.01f) {
-                                    Box(modifier = Modifier.weight(imgFrac).fillMaxSize().background(StowInkMutedOnDark))
-                                }
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text("Video ${formatBytes(state.videoSizeBytes)}", style = MaterialTheme.typography.labelSmall, color = StowLavender)
-                                Text("Audio ${formatBytes(state.audioSizeBytes)}", style = MaterialTheme.typography.labelSmall, color = SuccessGreenDark)
-                                Text("Photo ${formatBytes(state.imageSizeBytes)}", style = MaterialTheme.typography.labelSmall, color = StowInkMutedOnDark)
-                            }
-                        }
-                    }
+                    LibraryStorageBreakdownBar(
+                        totalSizeBytes = state.totalSizeBytes,
+                        videoSizeBytes = state.videoSizeBytes,
+                        audioSizeBytes = state.audioSizeBytes,
+                        imageSizeBytes = state.imageSizeBytes
+                    )
                 }
             }
 

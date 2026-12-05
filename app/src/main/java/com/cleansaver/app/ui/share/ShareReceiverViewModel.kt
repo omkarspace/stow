@@ -3,6 +3,8 @@ package com.cleansaver.app.ui.share
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.cleansaver.app.core.error.AppErrorMapper
+import com.cleansaver.app.core.util.FormatUtils
 import com.cleansaver.app.data.engine.DownloadQueueManager
 import com.cleansaver.app.data.engine.StowFormatOption
 import com.cleansaver.app.data.engine.StowMediaInfo
@@ -11,11 +13,11 @@ import com.cleansaver.app.data.engine.StowPlaylistInfo
 import com.cleansaver.app.data.engine.YtDlpEngine
 import com.cleansaver.app.di.AppContainer
 import com.cleansaver.app.domain.model.AppError
-import com.cleansaver.app.domain.model.CustomThrowable
 import com.cleansaver.app.domain.model.DownloadProgress
 import com.cleansaver.app.domain.model.MediaCandidate
 import com.cleansaver.app.domain.repository.UserPrefsRepository
 import com.cleansaver.app.domain.usecase.DownloadMediaUseCase
+import com.cleansaver.app.domain.usecase.EnqueuePlaylistUseCase
 import com.cleansaver.app.domain.usecase.ExtractMediaUseCase
 import com.cleansaver.app.domain.usecase.ValidateUrlUseCase
 import com.cleansaver.app.ui.state.ShareSheetUiState
@@ -30,6 +32,7 @@ class ShareReceiverViewModel(
     private val validateUrlUseCase: ValidateUrlUseCase,
     private val extractMediaUseCase: ExtractMediaUseCase,
     private val downloadMediaUseCase: DownloadMediaUseCase,
+    private val enqueuePlaylistUseCase: EnqueuePlaylistUseCase,
     private val userPrefsRepository: UserPrefsRepository,
     private val ytDlpEngine: YtDlpEngine,
     private val downloadQueueManager: DownloadQueueManager
@@ -38,11 +41,8 @@ class ShareReceiverViewModel(
     private val _uiState = MutableStateFlow<ShareSheetUiState>(ShareSheetUiState.Idle)
     val uiState: StateFlow<ShareSheetUiState> = _uiState.asStateFlow()
 
-    private val urlRegex = Regex("""https?://\S+""", RegexOption.IGNORE_CASE)
-
     fun handleSharedContent(sharedText: String?) {
-        val url = sharedText?.let { urlRegex.find(it)?.value }
-            ?.trimEnd(',', '.', ')', ']', '>', '"', '\'')
+        val url = sharedText?.let { FormatUtils.extractUrls(it).firstOrNull() }
         if (url.isNullOrBlank()) {
             _uiState.value = ShareSheetUiState.Error(AppError.InvalidUrl)
             return
@@ -89,8 +89,7 @@ class ShareReceiverViewModel(
                 }
             }
 
-            val error = (ytResult.exceptionOrNull() as? CustomThrowable)?.appError
-                ?: AppError.Unknown(ytResult.exceptionOrNull()?.message ?: "Failed to extract media")
+            val error = AppErrorMapper.fromThrowable(ytResult.exceptionOrNull(), "Failed to extract media")
             _uiState.value = ShareSheetUiState.Error(error)
         }
     }
@@ -117,47 +116,8 @@ class ShareReceiverViewModel(
         entries: List<StowPlaylistEntry>,
         mode: String
     ) {
-        val format = when (mode) {
-            "AUDIO_M4A" -> StowFormatOption(
-                id = "a_m4a",
-                label = "Audio · M4A (Original)",
-                sizeLabel = "Fast",
-                formatSelector = "bestaudio[ext=m4a]/bestaudio",
-                isAudio = true,
-                audioExt = "m4a"
-            )
-            "AUDIO_MP3" -> StowFormatOption(
-                id = "a_mp3",
-                label = "Audio · MP3 (320 kbps)",
-                sizeLabel = "Universal",
-                formatSelector = "bestaudio/best",
-                isAudio = true,
-                audioExt = "mp3"
-            )
-            else -> StowFormatOption(
-                id = "best_mp4",
-                label = "Best Quality · MP4",
-                sizeLabel = "Auto",
-                formatSelector = "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best",
-                isAudio = false
-            )
-        }
-        entries.forEach { entry ->
-            val info = StowMediaInfo(
-                id = entry.id,
-                title = entry.title,
-                creator = entry.uploader.ifBlank { playlist.uploader },
-                platform = "PLAYLIST",
-                durationSec = entry.durationSec,
-                thumbnailUrl = null,
-                sourceUrl = entry.url,
-                description = null,
-                videoFormats = listOf(format),
-                audioFormats = listOf(format)
-            )
-            downloadQueueManager.enqueue(mediaInfo = info, format = format)
-        }
-        _uiState.value = ShareSheetUiState.Enqueued("${entries.size} playlist items")
+        val count = enqueuePlaylistUseCase(playlist, entries, mode)
+        _uiState.value = ShareSheetUiState.Enqueued("$count playlist item${if (count == 1) "" else "s"}")
     }
 
     fun startDownload(candidates: List<MediaCandidate>) {
@@ -201,6 +161,7 @@ class ShareReceiverViewModel(
                         validateUrlUseCase = container.validateUrlUseCase,
                         extractMediaUseCase = container.extractMediaUseCase,
                         downloadMediaUseCase = container.downloadMediaUseCase,
+                        enqueuePlaylistUseCase = container.enqueuePlaylistUseCase,
                         userPrefsRepository = container.userPrefsRepository,
                         ytDlpEngine = container.ytDlpEngine,
                         downloadQueueManager = container.downloadQueueManager

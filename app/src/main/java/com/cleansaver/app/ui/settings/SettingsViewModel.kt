@@ -6,8 +6,8 @@ import androidx.lifecycle.viewModelScope
 import com.cleansaver.app.data.engine.YtDlpEngine
 import com.cleansaver.app.di.AppContainer
 import com.cleansaver.app.domain.repository.LibraryRepository
-import com.cleansaver.app.domain.repository.RemoteConfigRepository
 import com.cleansaver.app.domain.repository.UserPrefsRepository
+import com.cleansaver.app.domain.usecase.RefreshConfigUseCase
 import com.cleansaver.app.ui.state.SettingsUiState
 import com.cleansaver.app.util.AppUpdateChecker
 import com.cleansaver.app.util.ExtractionLogger
@@ -21,7 +21,7 @@ import kotlinx.coroutines.launch
 
 class SettingsViewModel(
     private val userPrefsRepository: UserPrefsRepository,
-    private val remoteConfigRepository: RemoteConfigRepository,
+    private val refreshConfigUseCase: RefreshConfigUseCase,
     private val libraryRepository: LibraryRepository,
     private val appUpdateChecker: AppUpdateChecker,
     private val ytDlpEngine: YtDlpEngine,
@@ -356,7 +356,7 @@ class SettingsViewModel(
         viewModelScope.launch {
             _isRefreshing.value = true
             _refreshMessage.value = null
-            val result = remoteConfigRepository.refreshConfig(force = true)
+            val result = refreshConfigUseCase(force = true)
             _isRefreshing.value = false
             _refreshSuccess.value = result.isSuccess
             _refreshMessage.value = if (result.isSuccess) {
@@ -415,7 +415,7 @@ class SettingsViewModel(
                 override fun <T : ViewModel> create(modelClass: Class<T>): T {
                     return SettingsViewModel(
                         userPrefsRepository = container.userPrefsRepository,
-                        remoteConfigRepository = container.remoteConfigRepository,
+                        refreshConfigUseCase = container.refreshConfigUseCase,
                         libraryRepository = container.libraryRepository,
                         appUpdateChecker = container.appUpdateChecker,
                         ytDlpEngine = container.ytDlpEngine,

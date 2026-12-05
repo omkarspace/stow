@@ -118,6 +118,8 @@ Tapping the download button in ReVanced will open Stow's Format Picker overlay d
 
 ## Architecture & Tech Stack
 
+> See **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** for the full folder structure, API layer, error handling, state management, and contributor guide.
+
 ```mermaid
 flowchart LR
     U[User / Share Sheet / Clipboard] --> UI[Jetpack Compose UI\nHome · Queue · Library · Settings]

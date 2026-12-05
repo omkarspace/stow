@@ -83,12 +83,16 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.cleansaver.app.core.error.AppErrorMapper
+import com.cleansaver.app.core.util.AndroidIntentHelper
+import com.cleansaver.app.core.util.FormatUtils
 import com.cleansaver.app.data.engine.QueueTaskStatus
 import com.cleansaver.app.data.local.DownloadedMediaEntity
 import com.cleansaver.app.domain.model.AppError
 import com.cleansaver.app.domain.model.DownloadProgress
 import com.cleansaver.app.domain.model.MediaCandidate
 import com.cleansaver.app.domain.model.MediaType
+import com.cleansaver.app.ui.common.UiEffect
 import com.cleansaver.app.ui.components.FormatPickerBottomSheet
 import com.cleansaver.app.ui.components.MediaPreviewDialog
 import com.cleansaver.app.ui.components.PlaylistPickerBottomSheet
@@ -99,6 +103,9 @@ import com.cleansaver.app.ui.components.StowDarkBlock
 import com.cleansaver.app.ui.components.StowExtractionShimmerBlock
 import com.cleansaver.app.ui.components.StowLavenderBadge
 import com.cleansaver.app.ui.components.StowSegmentedProgressBar
+import com.cleansaver.app.ui.home.components.ActiveDownloadBanner
+import com.cleansaver.app.ui.home.components.ClipboardSuggestionBanner
+import com.cleansaver.app.ui.home.components.HomeErrorCard
 import com.cleansaver.app.ui.library.LibraryViewModel
 import com.cleansaver.app.ui.theme.ErrorRedDark
 import com.cleansaver.app.ui.theme.StowInkMutedOnDark
@@ -137,10 +144,19 @@ fun HomeScreen(
         }
     }
 
-    val detectedPlatform = remember(state.inputUrl) { detectPlatformLabel(state.inputUrl) }
+    val detectedPlatform = remember(state.inputUrl) { FormatUtils.detectPlatformLabel(state.inputUrl) }
 
     var previewCandidate by remember { mutableStateOf<MediaCandidate?>(null) }
     var previewRecentItem by remember { mutableStateOf<DownloadedMediaEntity?>(null) }
+
+    // One-shot UI side effects (snackbars) via SharedFlow
+    LaunchedEffect(Unit) {
+        viewModel.effects.collect { effect ->
+            when (effect) {
+                is UiEffect.ShowSnackbar -> snackbarHostState.showSnackbar(effect.message)
+            }
+        }
+    }
 
     LaunchedEffect(state.actionBannerMessage) {
         state.actionBannerMessage?.let { msg ->
@@ -151,8 +167,7 @@ fun HomeScreen(
 
     fun copyWithSnackbar(label: String, text: String) {
         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-        cm?.setPrimaryClip(ClipData.newPlainText(label, text))
+        AndroidIntentHelper.copyToClipboard(context, label, text)
         scope.launch { snackbarHostState.showSnackbar("$label copied to clipboard") }
     }
 
@@ -177,48 +192,14 @@ fun HomeScreen(
             exit = fadeOut() + shrinkVertically()
         ) {
             clipboardSuggestion?.let { clipUrl ->
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .clickable {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onUseClipboardSuggestion(clipUrl)
-                        },
-                    shape = RoundedCornerShape(18.dp),
-                    color = StowLavender
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.ContentPaste,
-                            contentDescription = null,
-                            tint = StowPineDark,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            val clipPlatform = detectPlatformLabel(clipUrl) ?: "LINK"
-                            Text(
-                                text = "$clipPlatform IN CLIPBOARD · TAP TO FETCH",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = StowPineDark
-                            )
-                            Text(
-                                text = clipUrl,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = StowPineDark.copy(alpha = 0.78f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        IconButton(onClick = onDismissClipboardSuggestion, modifier = Modifier.size(28.dp)) {
-                            Icon(Icons.Default.Clear, contentDescription = "Dismiss", tint = StowPineDark, modifier = Modifier.size(16.dp))
-                        }
-                    }
-                }
+                ClipboardSuggestionBanner(
+                    url = clipUrl,
+                    onUse = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onUseClipboardSuggestion(clipUrl)
+                    },
+                    onDismiss = onDismissClipboardSuggestion
+                )
             }
         }
 
@@ -260,11 +241,8 @@ fun HomeScreen(
                                 .clip(RoundedCornerShape(10.dp))
                                 .clickable {
                                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                    if (clipboard?.hasPrimaryClip() == true &&
-                                        clipboard.primaryClipDescription?.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN) == true
-                                    ) {
-                                        val text = clipboard.primaryClip?.getItemAt(0)?.text?.toString() ?: ""
+                                    val text = AndroidIntentHelper.readClipboardText(context)
+                                    if (text.isNotBlank()) {
                                         viewModel.onPaste(text)
                                     }
                                 },
@@ -436,39 +414,19 @@ fun HomeScreen(
             exit = fadeOut() + shrinkVertically()
         ) {
             state.error?.let { err ->
-                StowDarkBlock {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.ErrorOutline, contentDescription = null, tint = ErrorRedDark, modifier = Modifier.size(20.dp))
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text("Unable to fetch media", style = MaterialTheme.typography.titleMedium, color = StowInkOnDark)
-                    }
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(formatAppError(err), style = MaterialTheme.typography.bodySmall, color = StowInkMutedOnDark)
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (err is AppError.YouTubeBotCheck || err is AppError.ParserOutdated) {
-                            TextButton(onClick = {
-                                viewModel.dismissError()
-                                onUpdateYtDlp()
-                            }) {
-                                Text("UPDATE YT-DLP", color = StowLavender, style = MaterialTheme.typography.labelSmall)
-                            }
-                        } else if (err is AppError.CookiesRequired || err is AppError.WifiOnlyBlocked || err is AppError.PrivateAccountNotSupported) {
-                            TextButton(onClick = {
-                                viewModel.dismissError()
-                                onOpenSettings()
-                            }) {
-                                Text("OPEN SETTINGS", color = StowLavender, style = MaterialTheme.typography.labelSmall)
-                            }
-                        }
-                        TextButton(onClick = { viewModel.onExtract() }) {
-                            Text("RETRY", color = StowInkOnDark, style = MaterialTheme.typography.labelSmall)
-                        }
-                        TextButton(onClick = { viewModel.dismissError() }) {
-                            Text("DISMISS", color = StowInkMutedOnDark, style = MaterialTheme.typography.labelSmall)
-                        }
-                    }
-                }
+                HomeErrorCard(
+                    error = err,
+                    onUpdateYtDlp = {
+                        viewModel.dismissError()
+                        onUpdateYtDlp()
+                    },
+                    onOpenSettings = {
+                        viewModel.dismissError()
+                        onOpenSettings()
+                    },
+                    onRetry = { viewModel.onExtract() },
+                    onDismiss = { viewModel.dismissError() }
+                )
             }
         }
 
@@ -479,43 +437,7 @@ fun HomeScreen(
             exit = fadeOut() + shrinkVertically()
         ) {
             activeTask?.let { task ->
-                StowDarkBlock {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = task.mediaInfo.title,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = StowInkOnDark,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            val subtitle = if (task.phase.isNotBlank()) {
-                                "⚙ ${task.phase}"
-                            } else {
-                                listOfNotNull(
-                                    task.format.label,
-                                    task.speed.takeIf { it.isNotBlank() }
-                                ).joinToString(" · ")
-                            }
-                            Text(
-                                text = subtitle,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = StowInkMutedOnDark,
-                                maxLines = 1
-                            )
-                        }
-                        TextButton(onClick = onOpenQueue) {
-                            Text("QUEUE →", color = StowLavender, style = MaterialTheme.typography.labelSmall)
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(12.dp))
-                    StowSegmentedProgressBar(percent = task.percent)
-                }
+                ActiveDownloadBanner(task = task, onOpenQueue = onOpenQueue)
             }
         }
 
@@ -960,52 +882,6 @@ fun HomeScreen(
     }
 }
 
-private fun detectPlatformLabel(raw: String): String? {
-    val trimmed = raw.trim()
-    if (!trimmed.contains("http://", ignoreCase = true) && !trimmed.contains("https://", ignoreCase = true)) {
-        return null
-    }
-    val urls = Regex("""https?://\S+""", RegexOption.IGNORE_CASE).findAll(trimmed).count()
-    if (urls > 1) return "BATCH · $urls LINKS"
-    return when {
-        trimmed.contains("youtube.com", true) || trimmed.contains("youtu.be", true) -> "YOUTUBE"
-        trimmed.contains("instagram.com", true) || trimmed.contains("instagr.am", true) -> "INSTAGRAM"
-        trimmed.contains("tiktok.com", true) -> "TIKTOK"
-        trimmed.contains("x.com", true) || trimmed.contains("twitter.com", true) -> "X / TWITTER"
-        trimmed.contains("reddit.com", true) || trimmed.contains("redd.it", true) -> "REDDIT"
-        trimmed.contains("threads.net", true) || trimmed.contains("threads.com", true) -> "THREADS"
-        trimmed.contains("pinterest.", true) || trimmed.contains("pin.it", true) -> "PINTEREST"
-        trimmed.contains("soundcloud.com", true) -> "SOUNDCLOUD"
-        trimmed.contains("twitch.tv", true) -> "TWITCH"
-        trimmed.contains("vimeo.com", true) -> "VIMEO"
-        trimmed.contains("facebook.com", true) || trimmed.contains("fb.watch", true) -> "FACEBOOK"
-        else -> "WEB LINK"
-    }
-}
+internal fun formatAppError(err: AppError): String = AppErrorMapper.toUserMessage(err)
 
-internal fun formatAppError(err: AppError): String = when (err) {
-    is AppError.InvalidUrl -> "Enter a valid http:// or https:// media link from any supported site."
-    is AppError.StoriesNotSupported -> "Stories require login cookies. Import cookies.txt in Settings to access them."
-    is AppError.PrivateAccountNotSupported -> "This media is private. If you have access, import cookies.txt in Settings."
-    is AppError.PostNotFound -> "Media not found or has been removed."
-    is AppError.NetworkRateLimited -> "Rate-limited by the platform. Wait a moment, switch networks, or import cookies.txt in Settings."
-    is AppError.ParserOutdated -> "Could not parse this link. Try updating yt-dlp (Nightly channel) in Settings."
-    is AppError.NoInternet -> "No internet connection. Check your network and try again."
-    is AppError.WifiOnlyBlocked -> "Wi-Fi Only mode is enabled. Connect to Wi-Fi or turn it off in Settings."
-    is AppError.YouTubeBotCheck -> "YouTube requested verification. Fix: switch yt-dlp to Nightly in Settings & update, or import burner-account cookies.txt."
-    is AppError.CookiesRequired -> "This link requires sign-in (age-restricted or login-gated). Import cookies.txt in Settings using a burner account."
-    is AppError.InsufficientStorage -> "Not enough free storage (need at least 50 MB). Free up space and retry."
-    is AppError.EngineNotReady -> "yt-dlp engine is still preparing. Please try again in a few seconds."
-    is AppError.StorageError -> "Storage error: ${err.reason}"
-    is AppError.Unknown -> err.message
-}
-
-internal fun formatBytes(bytes: Long): String {
-    if (bytes < 1024L) return "$bytes B"
-    val kb = bytes / 1024.0
-    if (kb < 1024.0) return String.format("%.0f KB", kb)
-    val mb = kb / 1024.0
-    if (mb < 1024.0) return String.format("%.1f MB", mb)
-    val gb = mb / 1024.0
-    return String.format("%.2f GB", gb)
-}
+internal fun formatBytes(bytes: Long): String = FormatUtils.formatBytes(bytes)

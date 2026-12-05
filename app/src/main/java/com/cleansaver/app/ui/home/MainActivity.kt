@@ -1,9 +1,6 @@
 package com.cleansaver.app.ui.home
 
 import android.Manifest
-import android.content.ClipDescription
-import android.content.ClipboardManager
-import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color as AndroidColor
@@ -81,6 +78,8 @@ import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.fragment.app.FragmentActivity
 import com.cleansaver.app.CleanSaverApplication
+import com.cleansaver.app.core.util.AndroidIntentHelper
+import com.cleansaver.app.core.util.FormatUtils
 import com.cleansaver.app.data.engine.QueueTaskStatus
 import com.cleansaver.app.ui.components.DisclaimerBottomSheet
 import com.cleansaver.app.ui.components.StowActionButton
@@ -112,7 +111,6 @@ class MainActivity : FragmentActivity() {
     private var pendingQuickPaste: Boolean = false
     private val clipboardSuggestionFlow = MutableStateFlow<String?>(null)
     private val vaultUnlockedFlow = MutableStateFlow(false)
-    private val httpUrlRegex = Regex("""https?://[^\s/$.?#].[^\s]*""", RegexOption.IGNORE_CASE)
 
     private val homeViewModel: HomeViewModel by viewModels {
         val app = application as CleanSaverApplication
@@ -337,18 +335,12 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun inspectClipboard(forceFromTile: Boolean) {
-        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-        if (clipboard?.hasPrimaryClip() != true ||
-            clipboard.primaryClipDescription?.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN) != true
-        ) {
-            return
-        }
-
-        val raw = clipboard.primaryClip?.getItemAt(0)?.text?.toString()?.trim() ?: ""
-        val url = httpUrlRegex.find(raw)?.value ?: return
+        val raw = AndroidIntentHelper.readClipboardText(this)
+        if (raw.isBlank()) return
+        val url = FormatUtils.extractUrls(raw).firstOrNull() ?: return
 
         val settings = settingsViewModel.uiState.value
-        val isKnownMediaLink = isKnownMediaDomain(url)
+        val isKnownMediaLink = FormatUtils.isKnownMediaDomain(url)
         if (forceFromTile || (settings.clipboardAutoDetect && isKnownMediaLink && url != lastAutoPastedClip)) {
             lastAutoPastedClip = url
             clipboardSuggestionFlow.value = null
@@ -356,20 +348,6 @@ class MainActivity : FragmentActivity() {
         } else if (url != lastAutoPastedClip) {
             clipboardSuggestionFlow.value = url
         }
-    }
-
-    private fun isKnownMediaDomain(url: String): Boolean {
-        val lower = url.lowercase()
-        return lower.contains("youtube.com") || lower.contains("youtu.be") ||
-            lower.contains("instagram.com") || lower.contains("tiktok.com") ||
-            lower.contains("x.com") || lower.contains("twitter.com") ||
-            lower.contains("reddit.com") || lower.contains("redd.it") ||
-            lower.contains("threads.net") || lower.contains("threads.com") ||
-            lower.contains("pinterest.") || lower.contains("pin.it") ||
-            lower.contains("soundcloud.com") || lower.contains("twitch.tv") ||
-            lower.contains("vimeo.com") || lower.contains("facebook.com") ||
-            lower.contains("fb.watch") || lower.contains("dailymotion.com") ||
-            lower.contains("bilibili.com") || lower.contains("bsky.app")
     }
 }
 

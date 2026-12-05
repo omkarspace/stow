@@ -18,6 +18,20 @@ android {
         versionName = "3.2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        buildConfigField("String", "GITHUB_OWNER", "\"omkarspace\"")
+        buildConfigField("String", "GITHUB_REPO", "\"stow\"")
+        buildConfigField("String", "GITHUB_API_BASE", "\"https://api.github.com\"")
+        buildConfigField(
+            "String",
+            "REMOTE_CONFIG_PRIMARY_URL",
+            "\"https://raw.githubusercontent.com/omkarspace/stow/main/config/config.json\""
+        )
+        buildConfigField(
+            "String",
+            "REMOTE_CONFIG_FALLBACK_URL",
+            "\"https://omkarspace.github.io/stow/config/config.json\""
+        )
     }
 
     // Privacy & IzzyOnDroid/F-Droid compliance: strip Google-encrypted dependency metadata blob
@@ -87,6 +101,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
@@ -122,7 +137,6 @@ dependencies {
     ksp(libs.androidx.room.compiler)
 
     implementation(libs.androidx.datastore.preferences)
-    implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.coil.compose)
     implementation(libs.coil.video)
     implementation(libs.androidx.biometric)

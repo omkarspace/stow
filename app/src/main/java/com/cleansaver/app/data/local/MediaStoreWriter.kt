@@ -7,6 +7,7 @@ import android.net.NetworkCapabilities
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.MediaStore
+import com.cleansaver.app.core.config.AppConfig
 import com.cleansaver.app.domain.model.AppError
 import com.cleansaver.app.domain.model.CustomThrowable
 import com.cleansaver.app.domain.model.MediaCandidate
@@ -39,8 +40,7 @@ class MediaStoreWriter(
     private val okHttpClient: OkHttpClient
 ) {
     companion object {
-        private const val CDN_USER_AGENT =
-            "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
+        private const val CDN_USER_AGENT = AppConfig.MOBILE_BROWSER_USER_AGENT
 
         fun buildFileName(candidate: MediaCandidate, pattern: String): String {
             val extension = when (candidate.mediaType) {

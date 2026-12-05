@@ -11,6 +11,10 @@
 -keepclasseswithmembers class * {
     kotlinx.serialization.KSerializer serializer(...);
 }
+-keepclassmembers class com.cleansaver.app.data.remote.api.** {
+    <fields>;
+    <methods>;
+}
 -keepclassmembers class com.cleansaver.app.data.remote.dto.** {
     <fields>;
     <methods>;
@@ -53,17 +57,6 @@
 -dontwarn kotlinx.coroutines.**
 -keepnames class kotlinx.coroutines.internal.MainDispatcherFactory {}
 -keepnames class kotlinx.coroutines.CoroutineExceptionHandler {}
-
-# WorkManager Rules
--keep class * extends androidx.work.Worker {
-    <init>(android.content.Context, androidx.work.WorkerParameters);
-}
--keep class * extends androidx.work.CoroutineWorker {
-    <init>(android.content.Context, androidx.work.WorkerParameters);
-}
--keep class com.cleansaver.app.data.worker.MediaDownloadWorker {
-    <init>(...);
-}
 
 # youtubedl-android / yt-dlp / FFmpeg / Aria2c / Jackson / Apache Commons
 -keep class com.yausername.** { *; }

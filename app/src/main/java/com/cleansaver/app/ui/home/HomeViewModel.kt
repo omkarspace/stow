@@ -3,6 +3,8 @@ package com.cleansaver.app.ui.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.cleansaver.app.core.error.AppErrorMapper
+import com.cleansaver.app.core.util.FormatUtils
 import com.cleansaver.app.data.engine.DownloadQueueManager
 import com.cleansaver.app.data.engine.QueueTask
 import com.cleansaver.app.data.engine.StowFormatOption
@@ -12,19 +14,23 @@ import com.cleansaver.app.data.engine.StowPlaylistInfo
 import com.cleansaver.app.data.engine.YtDlpEngine
 import com.cleansaver.app.di.AppContainer
 import com.cleansaver.app.domain.model.AppError
-import com.cleansaver.app.domain.model.CustomThrowable
 import com.cleansaver.app.domain.model.DownloadProgress
 import com.cleansaver.app.domain.model.MediaCandidate
 import com.cleansaver.app.domain.model.MediaType
 import com.cleansaver.app.domain.repository.MediaRepository
 import com.cleansaver.app.domain.usecase.DownloadMediaUseCase
+import com.cleansaver.app.domain.usecase.EnqueuePlaylistUseCase
 import com.cleansaver.app.domain.usecase.ExtractMediaUseCase
 import com.cleansaver.app.domain.usecase.ValidateUrlUseCase
+import com.cleansaver.app.ui.common.UiEffect
 import com.cleansaver.app.ui.state.HomeUiState
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.flow.update
@@ -34,6 +40,7 @@ class HomeViewModel(
     private val validateUrlUseCase: ValidateUrlUseCase,
     private val extractMediaUseCase: ExtractMediaUseCase,
     private val downloadMediaUseCase: DownloadMediaUseCase,
+    private val enqueuePlaylistUseCase: EnqueuePlaylistUseCase,
     private val mediaRepository: MediaRepository,
     private val ytDlpEngine: YtDlpEngine,
     private val downloadQueueManager: DownloadQueueManager
@@ -42,10 +49,16 @@ class HomeViewModel(
     private val _uiState = MutableStateFlow(HomeUiState())
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
 
+    private val _effects = MutableSharedFlow<UiEffect>(extraBufferCapacity = 8)
+    val effects: SharedFlow<UiEffect> = _effects.asSharedFlow()
+
     val queueTasks: StateFlow<List<QueueTask>> = downloadQueueManager.tasks
 
-    private val urlRegex = Regex("""https?://\S+""", RegexOption.IGNORE_CASE)
     private var fetchJob: Job? = null
+
+    private fun emitSnackbar(message: String) {
+        _effects.tryEmit(UiEffect.ShowSnackbar(message))
+    }
 
     fun cancelFetch() {
         fetchJob?.cancel()
@@ -74,7 +87,7 @@ class HomeViewModel(
     fun onQuickExtract(mode: String) {
         val rawInput = _uiState.value.inputUrl.trim()
         if (rawInput.isEmpty()) return
-        val url = urlRegex.find(rawInput)?.value?.trimEnd(',', '.', ')', ']', '>', '"', '\'')
+        val url = FormatUtils.extractUrls(rawInput).firstOrNull()
         if (url.isNullOrBlank()) {
             _uiState.update { it.copy(error = AppError.InvalidUrl) }
             return
@@ -102,13 +115,12 @@ class HomeViewModel(
                     it.copy(
                         isExtracting = false,
                         extractionStatus = null,
-                        inputUrl = "",
-                        actionBannerMessage = "Queued ${chosen.label.substringBefore(" · ")} · ${info.title.take(28)}"
+                        inputUrl = ""
                     )
                 }
+                emitSnackbar("Queued ${chosen.label.substringBefore(" · ")} · ${info.title.take(28)}")
             } else {
-                val err = (infoResult.exceptionOrNull() as? CustomThrowable)?.appError
-                    ?: AppError.Unknown(infoResult.exceptionOrNull()?.message ?: "Unable to fetch media")
+                val err = AppErrorMapper.fromThrowable(infoResult.exceptionOrNull(), "Unable to fetch media")
                 _uiState.update { it.copy(isExtracting = false, extractionStatus = null, error = err) }
             }
         }
@@ -136,10 +148,7 @@ class HomeViewModel(
                 )
             }
 
-            val urls = urlRegex.findAll(rawInput)
-                .map { it.value.trimEnd(',', '.', ')', ']', '>', '"', '\'') }
-                .distinct()
-                .toList()
+            val urls = FormatUtils.extractUrls(rawInput)
 
             if (urls.isEmpty()) {
                 _uiState.update { it.copy(isValidating = false, error = AppError.InvalidUrl) }
@@ -200,8 +209,7 @@ class HomeViewModel(
                     }
                 }
 
-                val err = (infoResult.exceptionOrNull() as? CustomThrowable)?.appError
-                    ?: AppError.Unknown(infoResult.exceptionOrNull()?.message ?: "Unable to fetch media")
+                val err = AppErrorMapper.fromThrowable(infoResult.exceptionOrNull(), "Unable to fetch media")
                 _uiState.update {
                     it.copy(isExtracting = false, extractionStatus = null, error = err)
                 }
@@ -222,8 +230,7 @@ class HomeViewModel(
                     downloadQueueManager.enqueue(mediaInfo = info, format = bestFormat)
                     queuedCount++
                 } else {
-                    lastError = (infoResult.exceptionOrNull() as? CustomThrowable)?.appError
-                        ?: AppError.Unknown(infoResult.exceptionOrNull()?.message ?: "Failed to queue link")
+                    lastError = AppErrorMapper.fromThrowable(infoResult.exceptionOrNull(), "Failed to queue link")
                 }
             }
 
@@ -232,10 +239,10 @@ class HomeViewModel(
                     it.copy(
                         isExtracting = false,
                         extractionStatus = null,
-                        inputUrl = "",
-                        actionBannerMessage = "Queued $queuedCount download${if (queuedCount > 1) "s" else ""}"
+                        inputUrl = ""
                     )
                 }
+                emitSnackbar("Queued $queuedCount download${if (queuedCount > 1) "s" else ""}")
             } else {
                 _uiState.update {
                     it.copy(
@@ -265,10 +272,10 @@ class HomeViewModel(
         _uiState.update {
             it.copy(
                 pendingMediaInfo = null,
-                inputUrl = "",
-                actionBannerMessage = "Downloading ${mediaInfo.title.take(36)}"
+                inputUrl = ""
             )
         }
+        emitSnackbar("Downloading ${mediaInfo.title.take(36)}")
     }
 
     fun dismissFormatSheet() {
@@ -284,52 +291,15 @@ class HomeViewModel(
         entries: List<StowPlaylistEntry>,
         mode: String
     ) {
-        val format = when (mode) {
-            "AUDIO_M4A" -> StowFormatOption(
-                id = "a_m4a",
-                label = "Audio · M4A (Original)",
-                sizeLabel = "Fast",
-                formatSelector = "bestaudio[ext=m4a]/bestaudio",
-                isAudio = true,
-                audioExt = "m4a"
-            )
-            "AUDIO_MP3" -> StowFormatOption(
-                id = "a_mp3",
-                label = "Audio · MP3 (320 kbps)",
-                sizeLabel = "Universal",
-                formatSelector = "bestaudio/best",
-                isAudio = true,
-                audioExt = "mp3"
-            )
-            else -> StowFormatOption(
-                id = "best_mp4",
-                label = "Best Quality · MP4",
-                sizeLabel = "Auto",
-                formatSelector = "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best",
-                isAudio = false
-            )
-        }
-        entries.forEach { entry ->
-            val info = StowMediaInfo(
-                id = entry.id,
-                title = entry.title,
-                creator = entry.uploader.ifBlank { playlist.uploader },
-                platform = "PLAYLIST",
-                durationSec = entry.durationSec,
-                thumbnailUrl = null,
-                sourceUrl = entry.url,
-                description = null,
-                videoFormats = listOf(format),
-                audioFormats = listOf(format)
-            )
-            downloadQueueManager.enqueue(mediaInfo = info, format = format)
-        }
+        val count = enqueuePlaylistUseCase(playlist, entries, mode)
         _uiState.update {
             it.copy(
                 pendingPlaylistInfo = null,
-                inputUrl = "",
-                actionBannerMessage = "Queued ${entries.size} playlist item${if (entries.size == 1) "" else "s"}"
+                inputUrl = ""
             )
+        }
+        if (count > 0) {
+            emitSnackbar("Queued $count playlist item${if (count == 1) "" else "s"}")
         }
     }
 
@@ -465,6 +435,7 @@ class HomeViewModel(
                         validateUrlUseCase = container.validateUrlUseCase,
                         extractMediaUseCase = container.extractMediaUseCase,
                         downloadMediaUseCase = container.downloadMediaUseCase,
+                        enqueuePlaylistUseCase = container.enqueuePlaylistUseCase,
                         mediaRepository = container.mediaRepository,
                         ytDlpEngine = container.ytDlpEngine,
                         downloadQueueManager = container.downloadQueueManager
