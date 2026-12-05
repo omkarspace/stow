@@ -17,6 +17,12 @@
 [![Android API](https://img.shields.io/badge/Android-10--15%20(API%2029--35)-F2F0E9?style=for-the-badge&labelColor=111214)](https://github.com/omkarspace/stow/releases/latest)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.0%20%2B%20Compose-FF4D1C?style=for-the-badge&labelColor=111214)](https://kotlinlang.org)
 
+<br /><br />
+
+<a href="https://www.producthunt.com/products/stow-4?embed=true&amp;utm_source=badge-featured&amp;utm_medium=badge&amp;utm_campaign=badge-stow-4" target="_blank" rel="noopener noreferrer"><img alt="Stow - 100% on-device Android downloader for 1,000+ sites | Product Hunt" width="250" height="54" src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1344993&amp;theme=dark&amp;t=1796494530154" /></a>
+
+<br />
+
 [**🌐 Official Website**](https://omkarspace.github.io/stow/) · [**↓ Download Latest APK**](https://github.com/omkarspace/stow/releases/latest) · [Supported Sites](https://omkarspace.github.io/stow/supported-sites/) · [Privacy Audit](https://omkarspace.github.io/stow/privacy/) · [FAQ](https://omkarspace.github.io/stow/faq/)
 
 </div>
