@@ -223,4 +223,20 @@ class PowerFeaturesTest {
         assertEquals(AppError.YouTubeBotCheck, AppErrorMapper.fromMessage("ERROR: [youtube] n challenge solving failed"))
         assertEquals(AppError.NoInternet, AppErrorMapper.fromMessage("ERROR: Read timed out"))
     }
+
+    @Test
+    fun `cache key normalization strips tracking params while preserving media identity`() {
+        assertEquals(
+            "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+            YtDlpEngine.normalizeCacheKey("https://www.youtube.com/watch?v=dQw4w9WgXcQ&si=abc123&feature=shared")
+        )
+        assertEquals(
+            "https://www.instagram.com/reel/C12345",
+            YtDlpEngine.normalizeCacheKey("https://www.instagram.com/reel/C12345/?igsh=xyz&utm_source=ig_web")
+        )
+        assertEquals(
+            "https://www.youtube.com/playlist?list=PL999",
+            YtDlpEngine.normalizeCacheKey("https://www.youtube.com/playlist?list=PL999&si=track99")
+        )
+    }
 }

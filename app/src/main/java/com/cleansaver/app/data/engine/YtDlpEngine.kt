@@ -19,12 +19,14 @@ import com.cleansaver.app.util.ExtractionLogger
 import com.cleansaver.app.util.NotificationHelper
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -100,9 +102,16 @@ class YtDlpEngine(
     private val downloadedMediaDao: DownloadedMediaDao,
     private val userPrefsRepository: UserPrefsRepository
 ) {
+    private data class CachedMediaEntry(
+        val info: StowMediaInfo,
+        val cachedAtMs: Long
+    )
+
     private val speedRegex = Regex("""(\d+(?:\.\d+)?\s*[KMG]i?B/s)""", RegexOption.IGNORE_CASE)
     private val illegalFsChars = Regex("""[\\/:*?"<>|\r\n\t]""")
     private val updateMutex = Mutex()
+    private val mediaInfoCache = ConcurrentHashMap<String, CachedMediaEntry>()
+    private val inFlightFetches = ConcurrentHashMap<String, CompletableDeferred<Result<StowMediaInfo>>>()
     @Volatile
     private var sessionAutoHealed = false
 
@@ -161,6 +170,7 @@ class YtDlpEngine(
     }
 
     suspend fun clearEngineCache(): Long = withContext(Dispatchers.IO) {
+        mediaInfoCache.clear()
         var freed = 0L
         try {
             context.cacheDir.listFiles()?.forEach { f ->
@@ -209,6 +219,35 @@ class YtDlpEngine(
         } catch (_: Exception) {}
     }
 
+    fun cancelPrefetch() {
+        try {
+            YoutubeDL.getInstance().destroyProcessById(PREFETCH_PROCESS_ID)
+        } catch (_: Exception) {}
+    }
+
+    fun getCachedMediaInfo(url: String): StowMediaInfo? {
+        val key = normalizeCacheKey(url)
+        val entry = mediaInfoCache[key] ?: return null
+        if (System.currentTimeMillis() - entry.cachedAtMs > AppConfig.INFO_JSON_CACHE_TTL_MS) {
+            mediaInfoCache.remove(key)
+            return null
+        }
+        return entry.info
+    }
+
+    /**
+     * Speculatively warms the in-memory metadata cache for a single clipboard link so tapping
+     * Fetch opens the Format Picker nearly instantaneously. Never blocks active user fetches.
+     */
+    suspend fun prefetchMediaInfo(url: String) = withContext(Dispatchers.IO) {
+        if (getCachedMediaInfo(url) != null) return@withContext
+        val key = normalizeCacheKey(url)
+        if (inFlightFetches.containsKey(key)) return@withContext
+        runCatching {
+            fetchMediaInfo(url, processId = PREFETCH_PROCESS_ID)
+        }
+    }
+
     private fun isYouTubeUrl(url: String): Boolean = FormatUtils.isYouTubeUrl(url)
 
     private fun applyCommonOptions(
@@ -220,17 +259,21 @@ class YtDlpEngine(
         request.addOption("--cache-dir", cacheDir.absolutePath)
         request.addOption("--no-check-certificates")
         request.addOption("--force-ipv4")
-        request.addOption("--retries", "5")
-        request.addOption("--fragment-retries", "5")
-        request.addOption("--socket-timeout", "20")
+        request.addOption("--retries", "4")
+        request.addOption("--fragment-retries", "4")
+        request.addOption("--socket-timeout", "12")
+        val hasLocalCookies = prefs.cookiesEnabled && hasCookies()
         if (isYouTubeUrl(url)) {
-            // Pair with youtubedl-android 0.18.1's bundled QuickJS (libqjs.so) to solve YouTube EJS challenges
-            request.addOption("--remote-components", "ejs:github")
-            if (useFallbackYouTubeClient) {
-                request.addOption("--extractor-args", "youtube:player_client=android_vr,ios,mweb,web_safari")
+            if (!useFallbackYouTubeClient && !hasLocalCookies) {
+                // Fast path (~1.2s): android_vr InnerTube API avoids downloading 2MB player JS & QuickJS n-challenge!
+                request.addOption("--extractor-args", "youtube:player_client=android_vr,web_safari")
+            } else {
+                // Full JS challenge / authenticated fallback path (uses bundled QuickJS + EJS solver)
+                request.addOption("--remote-components", "ejs:github")
+                request.addOption("--extractor-args", "youtube:player_client=mweb,web,android_vr")
             }
         }
-        if (prefs.cookiesEnabled && hasCookies()) {
+        if (hasLocalCookies) {
             request.addOption("--cookies", cookiesFile.absolutePath)
         }
     }
@@ -262,36 +305,65 @@ class YtDlpEngine(
         }
     }
 
-    suspend fun fetchMediaInfo(url: String): Result<StowMediaInfo> = withContext(Dispatchers.IO) {
+    suspend fun fetchMediaInfo(
+        url: String,
+        processId: String = FETCH_PROCESS_ID
+    ): Result<StowMediaInfo> = withContext(Dispatchers.IO) {
         if (!awaitYtDlpReady()) {
             return@withContext Result.failure(CustomThrowable(AppError.EngineNotReady))
         }
+
+        val cacheKey = normalizeCacheKey(url)
+        getCachedMediaInfo(url)?.let { cached ->
+            ExtractionLogger.log("YT-DLP", "Cache hit (<5ms): ${cached.title}")
+            val alreadySaved = downloadedMediaDao.findExisting(cached.id, 0) != null
+            return@withContext Result.success(cached.copy(alreadyInLibrary = alreadySaved))
+        }
+
+        // Join an already in-flight fetch (e.g. from clipboard prefetch) instead of spawning a second Python process!
+        inFlightFetches[cacheKey]?.let { existingDeferred ->
+            ExtractionLogger.log("YT-DLP", "Joining in-flight fetch for $cacheKey")
+            return@withContext existingDeferred.await()
+        }
+
+        val deferred = CompletableDeferred<Result<StowMediaInfo>>()
+        val raceWinner = inFlightFetches.putIfAbsent(cacheKey, deferred)
+        if (raceWinner != null) {
+            return@withContext raceWinner.await()
+        }
+
         val prefs = userPrefsRepository.getDownloadPrefsSnapshot()
 
         suspend fun runDump(useFallbackClient: Boolean): String {
             val request = YoutubeDLRequest(url).apply {
                 addOption("--dump-single-json")
+                addOption("--skip-download")
                 addOption("--no-playlist")
                 addOption("--no-warnings")
+                addOption("--no-check-formats")
+                addOption("--no-write-comments")
+                addOption("--no-write-subs")
+                addOption("--no-write-auto-subs")
+                addOption("--extractor-retries", "2")
                 applyCommonOptions(this, url, prefs, useFallbackYouTubeClient = useFallbackClient)
             }
-            val resp = YoutubeDL.getInstance().execute(request, FETCH_PROCESS_ID)
+            val resp = YoutubeDL.getInstance().execute(request, processId)
             return resp.out.orEmpty()
         }
 
-        try {
+        val outcome = try {
             ExtractionLogger.log("YT-DLP", "Fetching info: $url")
             val rawOut = try {
                 runDump(useFallbackClient = false)
             } catch (firstErr: Exception) {
                 val msg = firstErr.message.orEmpty()
                 if (isYouTubeUrl(url) && isRetryableYouTubeError(msg)) {
-                    ExtractionLogger.log("YT-DLP", "Retrying YouTube fetch with fallback client (android_vr/ios/mweb)...")
+                    ExtractionLogger.log("YT-DLP", "Fast client needed JS/fallback; retrying with EJS/QuickJS...")
                     try {
                         runDump(useFallbackClient = true)
                     } catch (secondErr: Exception) {
                         // Self-heal stale bundled yt-dlp once per session on YouTube extraction errors
-                        if (!sessionAutoHealed) {
+                        if (!sessionAutoHealed && processId == FETCH_PROCESS_ID) {
                             sessionAutoHealed = true
                             ExtractionLogger.log("YT-DLP", "Auto-updating yt-dlp (NIGHTLY) and retrying YouTube fetch...")
                             val upd = updateEngine("NIGHTLY")
@@ -329,12 +401,24 @@ class YtDlpEngine(
                 alreadyInLibrary = alreadySaved,
                 infoJsonPath = infoJsonPath
             )
+
+            // Store in 10-minute in-memory LRU cache (bounded to 24 entries)
+            if (mediaInfoCache.size >= 24) {
+                val oldestKey = mediaInfoCache.entries.minByOrNull { it.value.cachedAtMs }?.key
+                oldestKey?.let { mediaInfoCache.remove(it) }
+            }
+            mediaInfoCache[cacheKey] = CachedMediaEntry(mediaInfo, System.currentTimeMillis())
+
             ExtractionLogger.log("YT-DLP", "Resolved: ${mediaInfo.title} (${mediaInfo.platform}, ${mediaInfo.videoFormats.size} video opts)")
             Result.success(mediaInfo)
         } catch (e: Exception) {
             ExtractionLogger.log("YT-DLP", "Fetch error: ${e.message}")
             Result.failure(mapYtDlpError(e.message.orEmpty()))
+        } finally {
+            inFlightFetches.remove(cacheKey, deferred)
         }
+        deferred.complete(outcome)
+        outcome
     }
 
     suspend fun download(
@@ -744,7 +828,31 @@ class YtDlpEngine(
 
     companion object {
         const val FETCH_PROCESS_ID = "stow_fetch"
+        const val PREFETCH_PROCESS_ID = "stow_prefetch"
         private const val AUTO_UPDATE_INTERVAL_MS = 24L * 60L * 60L * 1000L
+        private val TRACKING_QUERY_PARAMS = setOf(
+            "si", "igsh", "igshid", "feature", "pp", "s", "t", "ref", "ref_src", "ref_url",
+            "utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "fbclid", "gclid"
+        )
+
+        /**
+         * Strips tracking parameters (`si=`, `igsh=`, `utm_*`, etc.) while keeping identity params (`v=`, `list=`)
+         * so identical URLs copied from different apps hit the instant in-memory metadata cache.
+         */
+        fun normalizeCacheKey(rawUrl: String): String {
+            val trimmed = rawUrl.trim()
+            val qIdx = trimmed.indexOf('?')
+            if (qIdx < 0) return trimmed.trimEnd('/')
+            val base = trimmed.substring(0, qIdx).trimEnd('/')
+            val query = trimmed.substring(qIdx + 1)
+            val kept = query.split('&')
+                .filter { part ->
+                    val key = part.substringBefore('=').lowercase()
+                    key.isNotBlank() && key !in TRACKING_QUERY_PARAMS
+                }
+                .sorted()
+            return if (kept.isEmpty()) base else "$base?${kept.joinToString("&")}"
+        }
 
         internal fun isVersionStale(version: String?, currentYear: Int = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)): Boolean {
             val trimmed = version?.trim().orEmpty()

@@ -78,18 +78,25 @@ class ShareReceiverViewModel(
                 return@launch
             }
 
-            // 2. Instagram Carousels / Posts (/p/<code>/): preserve ALL slides before trying yt-dlp
-            var preExtractedPostCandidates: List<MediaCandidate> = emptyList()
-            if (parsedPreCheck != null && parsedPreCheck.platform == Platform.INSTAGRAM && parsedPreCheck.kind == UrlKind.POST) {
-                val postRes = extractMediaUseCase(parsedPreCheck)
-                if (postRes.isSuccess) {
-                    val slides = postRes.getOrThrow()
+            // 2. Fast-path native OkHttp extractors (~200ms) for carousels, photo slideshows, galleries & multi-photos
+            var preExtractedCandidates: List<MediaCandidate> = emptyList()
+            val shouldTryFastNativeFirst = parsedPreCheck != null && (
+                (parsedPreCheck.platform == Platform.INSTAGRAM && parsedPreCheck.kind == UrlKind.POST) ||
+                    (parsedPreCheck.platform == Platform.TIKTOK && parsedPreCheck.kind == UrlKind.POST) ||
+                    parsedPreCheck.platform == Platform.REDDIT ||
+                    parsedPreCheck.platform == Platform.X_TWITTER ||
+                    parsedPreCheck.platform == Platform.PINTEREST
+                )
+            if (shouldTryFastNativeFirst && parsedPreCheck != null) {
+                val fastRes = extractMediaUseCase(parsedPreCheck)
+                if (fastRes.isSuccess) {
+                    val slides = fastRes.getOrThrow()
                     val isMultiSlideOrPhoto = slides.size > 1 || (slides.size == 1 && slides.first().mediaType == MediaType.IMAGE)
                     if (isMultiSlideOrPhoto) {
                         if (instantSave) startDownload(slides) else _uiState.value = ShareSheetUiState.PreviewReady(slides)
                         return@launch
                     }
-                    preExtractedPostCandidates = slides
+                    preExtractedCandidates = slides
                 }
             }
 
@@ -115,13 +122,13 @@ class ShareReceiverViewModel(
                 return@launch
             }
 
-            if (preExtractedPostCandidates.isNotEmpty()) {
-                if (instantSave) startDownload(preExtractedPostCandidates) else _uiState.value = ShareSheetUiState.PreviewReady(preExtractedPostCandidates)
+            if (preExtractedCandidates.isNotEmpty()) {
+                if (instantSave) startDownload(preExtractedCandidates) else _uiState.value = ShareSheetUiState.PreviewReady(preExtractedCandidates)
                 return@launch
             }
 
-            // Fallback to legacy extractor (for photos / carousels / Reddit galleries / TikTok slideshows)
-            if (parsedPreCheck != null) {
+            // Fallback to legacy extractor (if not already tried above)
+            if (parsedPreCheck != null && !shouldTryFastNativeFirst) {
                 val extraction = extractMediaUseCase(parsedPreCheck)
                 if (extraction.isSuccess) {
                     val candidates = extraction.getOrThrow()

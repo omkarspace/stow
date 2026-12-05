@@ -351,6 +351,10 @@ class MainActivity : FragmentActivity() {
             homeViewModel.onPaste(url)
         } else if (url != lastAutoPastedClip) {
             clipboardSuggestionFlow.value = url
+            // Speculatively warm metadata cache for known media links so tapping the banner is instant!
+            if (isKnownMediaLink && !settings.incognitoMode) {
+                homeViewModel.prefetchUrl(url)
+            }
         }
     }
 }

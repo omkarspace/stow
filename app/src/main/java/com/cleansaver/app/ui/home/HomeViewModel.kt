@@ -29,6 +29,9 @@ import com.cleansaver.app.domain.usecase.ValidateUrlUseCase
 import com.cleansaver.app.ui.common.UiEffect
 import com.cleansaver.app.ui.state.HomeUiState
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -42,6 +45,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 
 class HomeViewModel(
     private val validateUrlUseCase: ValidateUrlUseCase,
@@ -73,6 +78,21 @@ class HomeViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "en")
 
     private var fetchJob: Job? = null
+    private var prefetchJob: Job? = null
+
+    fun prefetchUrl(url: String) {
+        if (url.isBlank() || _uiState.value.isExtracting) return
+        if (YtDlpEngine.isPlaylistUrl(url)) return
+        val parsed = validateUrlUseCase(url).getOrNull()
+        // Only prefetch yt-dlp links (fast native APIs already resolve in ~200ms on demand)
+        if (parsed != null && (parsed.kind == UrlKind.HIGHLIGHT || (parsed.platform == Platform.INSTAGRAM && parsed.kind == UrlKind.POST))) {
+            return
+        }
+        prefetchJob?.cancel()
+        prefetchJob = viewModelScope.launch {
+            ytDlpEngine.prefetchMediaInfo(url)
+        }
+    }
 
     private fun emitSnackbar(message: String) {
         _effects.tryEmit(UiEffect.ShowSnackbar(message))
@@ -220,14 +240,22 @@ class HomeViewModel(
                     return@launch
                 }
 
-                // 2. Instagram Posts / Carousels (/p/<code>/):
-                // Check multi-slide Carousel & Photo extractor FIRST so yt-dlp never truncates a mixed carousel to 1 video!
-                var preExtractedPostCandidates: List<MediaCandidate> = emptyList()
-                if (parsedPreCheck != null && parsedPreCheck.platform == Platform.INSTAGRAM && parsedPreCheck.kind == UrlKind.POST) {
-                    _uiState.update { it.copy(extractionStatus = "Checking Instagram post & carousel slides...") }
-                    val postRes = extractMediaUseCase(parsedPreCheck)
-                    if (postRes.isSuccess) {
-                        val slides = postRes.getOrThrow()
+                // 2. Fast-path native OkHttp extractors (~200ms vs spawning Python yt-dlp ~4-6s!):
+                // Handles Instagram Carousels/Posts, TikTok Photo Slideshows, Reddit Images/Galleries,
+                // X/Twitter Multi-Photos, and Pinterest Image Pins instantaneously!
+                var preExtractedCandidates: List<MediaCandidate> = emptyList()
+                val shouldTryFastNativeFirst = parsedPreCheck != null && (
+                    (parsedPreCheck.platform == Platform.INSTAGRAM && parsedPreCheck.kind == UrlKind.POST) ||
+                        (parsedPreCheck.platform == Platform.TIKTOK && parsedPreCheck.kind == UrlKind.POST) ||
+                        parsedPreCheck.platform == Platform.REDDIT ||
+                        parsedPreCheck.platform == Platform.X_TWITTER ||
+                        parsedPreCheck.platform == Platform.PINTEREST
+                    )
+                if (shouldTryFastNativeFirst && parsedPreCheck != null) {
+                    _uiState.update { it.copy(extractionStatus = "Checking fast media extractor...") }
+                    val fastRes = extractMediaUseCase(parsedPreCheck)
+                    if (fastRes.isSuccess) {
+                        val slides = fastRes.getOrThrow()
                         val isMultiSlideOrPhoto = slides.size > 1 || (slides.size == 1 && slides.first().mediaType == MediaType.IMAGE)
                         if (isMultiSlideOrPhoto) {
                             _uiState.update {
@@ -240,7 +268,7 @@ class HomeViewModel(
                             }
                             return@launch
                         }
-                        preExtractedPostCandidates = slides
+                        preExtractedCandidates = slides
                     }
                 }
 
@@ -272,20 +300,20 @@ class HomeViewModel(
                     return@launch
                 }
 
-                if (preExtractedPostCandidates.isNotEmpty()) {
+                if (preExtractedCandidates.isNotEmpty()) {
                     _uiState.update {
                         it.copy(
                             isExtracting = false,
                             extractionStatus = null,
-                            extractedCandidates = preExtractedPostCandidates,
-                            selectedIndices = preExtractedPostCandidates.indices.toSet()
+                            extractedCandidates = preExtractedCandidates,
+                            selectedIndices = preExtractedCandidates.indices.toSet()
                         )
                     }
                     return@launch
                 }
 
-                // Fallback to legacy extractor chain (handles photo posts / carousels / Reddit galleries / TikTok slideshows)
-                if (parsedPreCheck != null) {
+                // Fallback to legacy extractor chain (if not already tried above)
+                if (parsedPreCheck != null && !shouldTryFastNativeFirst) {
                     _uiState.update { it.copy(extractionStatus = "Checking photo/carousel extractor...") }
                     val fallbackResult = extractMediaUseCase(parsedPreCheck)
                     if (fallbackResult.isSuccess) {
@@ -311,22 +339,30 @@ class HomeViewModel(
                 return@launch
             }
 
-            // Batch paste (multiple URLs) -> resolve each via yt-dlp & enqueue using preferred quality
+            // Batch paste (multiple URLs) -> resolve up to 3 links in parallel (3x faster!)
             val qualityPref = ytDlpEngine.getQualityPreference()
-            var queuedCount = 0
-            var lastError: AppError? = null
-            urls.forEachIndexed { idx, url ->
-                _uiState.update { it.copy(extractionStatus = "Queuing ${idx + 1} of ${urls.size}...") }
-                if (idx > 0) delay(150L)
-                val infoResult = ytDlpEngine.fetchMediaInfo(url)
-                if (infoResult.isSuccess) {
-                    val info = infoResult.getOrThrow()
-                    val bestFormat = YtDlpEngine.pickPreferredFormat(info, qualityPref)
-                    downloadQueueManager.enqueue(mediaInfo = info, format = bestFormat)
-                    queuedCount++
-                } else {
-                    lastError = AppErrorMapper.fromThrowable(infoResult.exceptionOrNull(), "Failed to queue link")
-                }
+            val semaphore = Semaphore(permits = 3)
+            _uiState.update { it.copy(extractionStatus = "Resolving ${urls.size} links in parallel...") }
+            val results = coroutineScope {
+                urls.map { batchUrl ->
+                    async {
+                        semaphore.withPermit {
+                            val infoResult = ytDlpEngine.fetchMediaInfo(batchUrl, processId = "stow_batch_${batchUrl.hashCode()}")
+                            if (infoResult.isSuccess) {
+                                val info = infoResult.getOrThrow()
+                                val bestFormat = YtDlpEngine.pickPreferredFormat(info, qualityPref)
+                                downloadQueueManager.enqueue(mediaInfo = info, format = bestFormat)
+                                Result.success(Unit)
+                            } else {
+                                Result.failure(infoResult.exceptionOrNull() ?: IllegalStateException("Failed to queue link"))
+                            }
+                        }
+                    }
+                }.awaitAll()
+            }
+            val queuedCount = results.count { it.isSuccess }
+            val lastError = results.lastOrNull { it.isFailure }?.exceptionOrNull()?.let {
+                AppErrorMapper.fromThrowable(it, "Failed to queue link")
             }
 
             if (queuedCount > 0) {
