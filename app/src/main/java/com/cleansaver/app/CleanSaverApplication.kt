@@ -63,6 +63,13 @@ class CleanSaverApplication : Application(), ImageLoaderFactory {
             } catch (t: Throwable) {
                 ExtractionLogger.log("YT-DLP", "Aria2c init error: ${t.javaClass.simpleName}: ${t.message}")
             }
+
+            // Silently keep bundled yt-dlp fresh (upgrading stale 2025.11.12 binary -> latest Nightly, max 1x/24h)
+            if (ytOk) {
+                try {
+                    container.ytDlpEngine.autoUpdateIfStale()
+                } catch (_: Throwable) {}
+            }
         }
     }
 

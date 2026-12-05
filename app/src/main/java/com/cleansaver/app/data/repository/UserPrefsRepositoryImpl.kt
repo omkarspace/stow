@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.cleansaver.app.domain.repository.DownloadPrefsSnapshot
 import com.cleansaver.app.domain.repository.UserPrefsRepository
@@ -45,6 +46,7 @@ class UserPrefsRepositoryImpl(
         val KEY_SORT_BY_PLATFORM = booleanPreferencesKey("sort_by_platform_subfolder")
         val KEY_CHARGING_ONLY = booleanPreferencesKey("charging_only_downloads")
         val KEY_DOWNLOAD_PRESETS = stringPreferencesKey("download_presets_json")
+        val KEY_LAST_YTDLP_AUTO_UPDATE_MS = longPreferencesKey("last_ytdlp_auto_update_ms")
 
         private val ILLEGAL_FS_CHARS = Regex("""[\\/:*?"<>|\r\n]""")
     }
@@ -60,7 +62,7 @@ class UserPrefsRepositoryImpl(
     override val qualityPreference: Flow<String> = dataStore.data.map { it[KEY_QUALITY_PREF] ?: "BEST" }
     override val fileNamingPattern: Flow<String> = dataStore.data.map { it[KEY_FILE_NAMING] ?: "DEFAULT" }
     override val customAlbumName: Flow<String> = dataStore.data.map { it[KEY_CUSTOM_ALBUM] ?: "Stow" }
-    override val ytDlpChannel: Flow<String> = dataStore.data.map { it[KEY_YTDLP_CHANNEL] ?: "STABLE" }
+    override val ytDlpChannel: Flow<String> = dataStore.data.map { it[KEY_YTDLP_CHANNEL] ?: "NIGHTLY" }
     override val incognitoMode: Flow<Boolean> = dataStore.data.map { it[KEY_INCOGNITO_MODE] ?: false }
     override val sponsorBlockEnabled: Flow<Boolean> = dataStore.data.map { it[KEY_SPONSORBLOCK] ?: false }
     override val subtitleLang: Flow<String> = dataStore.data.map { it[KEY_SUBTITLE_LANG] ?: "en" }
@@ -81,6 +83,7 @@ class UserPrefsRepositoryImpl(
     override val sortByPlatformSubfolder: Flow<Boolean> = dataStore.data.map { it[KEY_SORT_BY_PLATFORM] ?: false }
     override val chargingOnlyDownloads: Flow<Boolean> = dataStore.data.map { it[KEY_CHARGING_ONLY] ?: false }
     override val downloadPresetsJson: Flow<String> = dataStore.data.map { it[KEY_DOWNLOAD_PRESETS] ?: "" }
+    override val lastYtDlpAutoUpdateMs: Flow<Long> = dataStore.data.map { it[KEY_LAST_YTDLP_AUTO_UPDATE_MS] ?: 0L }
 
     override suspend fun getDownloadPrefsSnapshot(): DownloadPrefsSnapshot {
         val prefs = dataStore.data.first()
@@ -98,7 +101,7 @@ class UserPrefsRepositoryImpl(
             customYtDlpArgs = prefs[KEY_CUSTOM_YTDLP_ARGS] ?: "",
             cookiesEnabled = prefs[KEY_COOKIES_ENABLED] ?: false,
             qualityPreference = prefs[KEY_QUALITY_PREF] ?: "BEST",
-            ytDlpChannel = prefs[KEY_YTDLP_CHANNEL] ?: "STABLE",
+            ytDlpChannel = prefs[KEY_YTDLP_CHANNEL] ?: "NIGHTLY",
             videoContainer = prefs[KEY_VIDEO_CONTAINER] ?: "MP4",
             sponsorBlockCategories = (prefs[KEY_SPONSORBLOCK_CATEGORIES] ?: "sponsor").ifBlank { "sponsor" },
             filenameTemplate = (prefs[KEY_FILENAME_TEMPLATE] ?: "{title}").ifBlank { "{title}" },
@@ -226,5 +229,9 @@ class UserPrefsRepositoryImpl(
 
     override suspend fun setDownloadPresetsJson(json: String) {
         dataStore.edit { it[KEY_DOWNLOAD_PRESETS] = json.take(16_000) }
+    }
+
+    override suspend fun setLastYtDlpAutoUpdateMs(epochMs: Long) {
+        dataStore.edit { it[KEY_LAST_YTDLP_AUTO_UPDATE_MS] = epochMs }
     }
 }

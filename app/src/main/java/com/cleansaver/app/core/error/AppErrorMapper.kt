@@ -27,6 +27,9 @@ object AppErrorMapper {
             msg.contains("Sign in to confirm you", ignoreCase = true) ||
                 msg.contains("not a bot", ignoreCase = true) ||
                 msg.contains("JavaScript runtime", ignoreCase = true) ||
+                msg.contains("n challenge", ignoreCase = true) ||
+                msg.contains("nsig", ignoreCase = true) ||
+                msg.contains("Only images are available", ignoreCase = true) ||
                 msg.contains("PO Token", ignoreCase = true) ->
                 AppError.YouTubeBotCheck
             msg.contains("cookies", ignoreCase = true) ||
@@ -49,6 +52,7 @@ object AppErrorMapper {
             msg.contains("Unable to resolve host", ignoreCase = true) ||
                 msg.contains("Failed to establish", ignoreCase = true) ||
                 msg.contains("Temporary failure in name resolution", ignoreCase = true) ||
+                msg.contains("timed out", ignoreCase = true) ||
                 msg.contains("Network is unreachable", ignoreCase = true) ->
                 AppError.NoInternet
             msg.contains("No space left", ignoreCase = true) ->

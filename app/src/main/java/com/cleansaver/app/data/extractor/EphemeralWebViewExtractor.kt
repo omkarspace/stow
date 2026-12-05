@@ -227,7 +227,7 @@ class EphemeralWebViewExtractor(
                                 ) {
                                     interceptedMp4.compareAndSet(null, url)
                                     mainHandler.post {
-                                        completeIfVideoOrImage(url, interceptedThumb.get(), finalAttempt = false)
+                                        completeWithSlides(listOf(MediaType.VIDEO to url), interceptedThumb.get(), finalAttempt = false)
                                     }
                                 }
 

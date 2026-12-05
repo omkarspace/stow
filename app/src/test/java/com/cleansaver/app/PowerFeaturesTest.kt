@@ -209,4 +209,18 @@ class PowerFeaturesTest {
         assertTrue(AppErrorMapper.toUserMessage(AppError.ChargingOnlyBlocked).contains("Charging", ignoreCase = true))
         assertTrue(AppErrorMapper.toQueueShortMessage(AppError.ChargingOnlyBlocked, null).contains("charger", ignoreCase = true))
     }
+
+    @Test
+    fun `yt-dlp stale version detection and youtube retryable error classification`() {
+        assertTrue(YtDlpEngine.isVersionStale("2025.11.12", currentYear = 2026))
+        assertTrue(YtDlpEngine.isVersionStale("bundled", currentYear = 2026))
+        assertFalse(YtDlpEngine.isVersionStale("2026.04.10", currentYear = 2026))
+
+        assertTrue(YtDlpEngine.isRetryableYouTubeError("ERROR: [youtube] n challenge solving failed"))
+        assertTrue(YtDlpEngine.isRetryableYouTubeError("WARNING: Your yt-dlp version (2025.11.12) is older than 90 days"))
+        assertTrue(YtDlpEngine.isRetryableYouTubeError("ERROR: Requested format is not available"))
+        assertTrue(YtDlpEngine.isRetryableYouTubeError("ERROR: Only images are available for download"))
+        assertEquals(AppError.YouTubeBotCheck, AppErrorMapper.fromMessage("ERROR: [youtube] n challenge solving failed"))
+        assertEquals(AppError.NoInternet, AppErrorMapper.fromMessage("ERROR: Read timed out"))
+    }
 }

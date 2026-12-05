@@ -20,6 +20,9 @@ import com.cleansaver.app.util.NotificationHelper
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
@@ -99,6 +102,9 @@ class YtDlpEngine(
 ) {
     private val speedRegex = Regex("""(\d+(?:\.\d+)?\s*[KMG]i?B/s)""", RegexOption.IGNORE_CASE)
     private val illegalFsChars = Regex("""[\\/:*?"<>|\r\n\t]""")
+    private val updateMutex = Mutex()
+    @Volatile
+    private var sessionAutoHealed = false
 
     private val cacheDir: File
         get() = File(context.cacheDir, "ytdlp_cache").apply { mkdirs() }
@@ -213,8 +219,16 @@ class YtDlpEngine(
     ) {
         request.addOption("--cache-dir", cacheDir.absolutePath)
         request.addOption("--no-check-certificates")
-        if (useFallbackYouTubeClient && isYouTubeUrl(url)) {
-            request.addOption("--extractor-args", "youtube:player_client=android_vr,tv_embedded")
+        request.addOption("--force-ipv4")
+        request.addOption("--retries", "5")
+        request.addOption("--fragment-retries", "5")
+        request.addOption("--socket-timeout", "20")
+        if (isYouTubeUrl(url)) {
+            // Pair with youtubedl-android 0.18.1's bundled QuickJS (libqjs.so) to solve YouTube EJS challenges
+            request.addOption("--remote-components", "ejs:github")
+            if (useFallbackYouTubeClient) {
+                request.addOption("--extractor-args", "youtube:player_client=android_vr,ios,mweb,web_safari")
+            }
         }
         if (prefs.cookiesEnabled && hasCookies()) {
             request.addOption("--cookies", cookiesFile.absolutePath)
@@ -231,6 +245,7 @@ class YtDlpEngine(
             val request = YoutubeDLRequest(url).apply {
                 addOption("--flat-playlist")
                 addOption("--dump-single-json")
+                addOption("--no-warnings")
                 addOption("--playlist-end", "50")
                 applyCommonOptions(this, url, prefs)
             }
@@ -271,8 +286,24 @@ class YtDlpEngine(
             } catch (firstErr: Exception) {
                 val msg = firstErr.message.orEmpty()
                 if (isYouTubeUrl(url) && isRetryableYouTubeError(msg)) {
-                    ExtractionLogger.log("YT-DLP", "Retrying YouTube fetch with fallback client...")
-                    runDump(useFallbackClient = true)
+                    ExtractionLogger.log("YT-DLP", "Retrying YouTube fetch with fallback client (android_vr/ios/mweb)...")
+                    try {
+                        runDump(useFallbackClient = true)
+                    } catch (secondErr: Exception) {
+                        // Self-heal stale bundled yt-dlp once per session on YouTube extraction errors
+                        if (!sessionAutoHealed) {
+                            sessionAutoHealed = true
+                            ExtractionLogger.log("YT-DLP", "Auto-updating yt-dlp (NIGHTLY) and retrying YouTube fetch...")
+                            val upd = updateEngine("NIGHTLY")
+                            if (upd.isSuccess) {
+                                runDump(useFallbackClient = true)
+                            } else {
+                                throw secondErr
+                            }
+                        } else {
+                            throw secondErr
+                        }
+                    }
                 } else {
                     throw firstErr
                 }
@@ -342,6 +373,8 @@ class YtDlpEngine(
         fun buildRequest(
             useCachedInfoJson: Boolean,
             allowThumbnailEmbed: Boolean,
+            allowSubtitlesAndChapters: Boolean = true,
+            useUniversalFormatFallback: Boolean = false,
             useFallbackYouTubeClient: Boolean
         ): YoutubeDLRequest {
             val infoFile = mediaInfo.infoJsonPath?.let { File(it) }
@@ -351,6 +384,7 @@ class YtDlpEngine(
                 !format.liveFromStart &&
                 !format.isSubtitleOnly &&
                 !format.isThumbnailOnly &&
+                !useUniversalFormatFallback &&
                 infoFile != null &&
                 infoFile.exists() &&
                 infoFile.length() > 64L &&
@@ -369,6 +403,7 @@ class YtDlpEngine(
                 addOption("-o", "${tempDir.absolutePath}/media.%(ext)s")
                 addOption("--no-mtime")
                 addOption("--no-playlist")
+                addOption("--no-warnings")
                 addOption("--continue")
                 addOption("--concurrent-fragments", "4")
                 applyCommonOptions(this, mediaInfo.sourceUrl, prefs, useFallbackYouTubeClient)
@@ -398,7 +433,7 @@ class YtDlpEngine(
                     return@apply
                 }
 
-                if (isYouTubeUrl(mediaInfo.sourceUrl) && !format.isAudio) {
+                if (allowSubtitlesAndChapters && isYouTubeUrl(mediaInfo.sourceUrl) && !format.isAudio) {
                     addOption("--embed-chapters")
                 }
 
@@ -432,13 +467,15 @@ class YtDlpEngine(
                 }
 
                 if (format.isAudio) {
-                    addOption("-f", format.formatSelector)
+                    val selector = if (useUniversalFormatFallback) "bestaudio/best" else format.formatSelector
+                    addOption("-f", selector)
                     addOption("-x")
                     addOption("--audio-format", format.audioExt)
                     val qualityArg = if (format.audioExt == "mp3") "320K" else "0"
                     addOption("--audio-quality", qualityArg)
                 } else {
-                    addOption("-f", format.formatSelector)
+                    val selector = if (useUniversalFormatFallback) "bestvideo+bestaudio/best" else format.formatSelector
+                    addOption("-f", selector)
                     val targetContainer = format.container.lowercase().takeIf { it == "mkv" || it == "webm" || it == "mp4" } ?: "mp4"
                     addOption("--merge-output-format", targetContainer)
                 }
@@ -448,13 +485,13 @@ class YtDlpEngine(
                     addOption("--add-metadata")
                 }
 
-                val useSponsorBlock = format.sponsorBlockOverride ?: prefs.sponsorBlock
+                val useSponsorBlock = allowSubtitlesAndChapters && (format.sponsorBlockOverride ?: prefs.sponsorBlock)
                 if (useSponsorBlock && isYouTubeUrl(mediaInfo.sourceUrl)) {
                     val categories = prefs.sponsorBlockCategories.ifBlank { "sponsor" }
                     addOption("--sponsorblock-remove", categories)
                 }
 
-                if (embedSubtitles && !format.isAudio) {
+                if (allowSubtitlesAndChapters && embedSubtitles && !format.isAudio) {
                     addOption("--write-subs")
                     if (prefs.includeAutoSubs) {
                         addOption("--write-auto-subs")
@@ -507,12 +544,15 @@ class YtDlpEngine(
                 )
             } catch (firstErr: Exception) {
                 val msg = firstErr.message.orEmpty()
-                val postProcFailed = embedThumbnail && (
-                    msg.contains("Postprocessing", ignoreCase = true) ||
-                        msg.contains("EmbedThumbnail", ignoreCase = true) ||
-                        msg.contains("AtomicParsley", ignoreCase = true) ||
-                        msg.contains("mutagen", ignoreCase = true)
-                    )
+                val postProcFailed = msg.contains("Postprocessing", ignoreCase = true) ||
+                    msg.contains("EmbedThumbnail", ignoreCase = true) ||
+                    msg.contains("EmbedSubtitle", ignoreCase = true) ||
+                    msg.contains("AtomicParsley", ignoreCase = true) ||
+                    msg.contains("mutagen", ignoreCase = true) ||
+                    msg.contains("FFmpegMetadata", ignoreCase = true) ||
+                    msg.contains("SponsorBlock", ignoreCase = true)
+                val formatUnavailable = msg.contains("Requested format is not available", ignoreCase = true) ||
+                    msg.contains("No video formats found", ignoreCase = true)
                 val cachedJsonExpired = !mediaInfo.infoJsonPath.isNullOrBlank() && (
                     msg.contains("403", ignoreCase = true) ||
                         msg.contains("HTTP Error", ignoreCase = true) ||
@@ -521,8 +561,11 @@ class YtDlpEngine(
                     )
                 val ytRetryable = isYouTubeUrl(mediaInfo.sourceUrl) && isRetryableYouTubeError(msg)
 
-                if (postProcFailed || cachedJsonExpired || ytRetryable) {
-                    ExtractionLogger.log("YT-DLP", "Retrying download safely (postProc=$postProcFailed, freshFetch=$cachedJsonExpired, ytFallback=$ytRetryable)")
+                if (postProcFailed || formatUnavailable || cachedJsonExpired || ytRetryable) {
+                    ExtractionLogger.log(
+                        "YT-DLP",
+                        "Retrying download safely (postProc=$postProcFailed, fmtFallback=$formatUnavailable, freshFetch=$cachedJsonExpired, ytFallback=$ytRetryable)"
+                    )
                     tempDir.listFiles()?.forEach { it.deleteRecursively() }
                     lastValidPercent = 0
                     currentPhase = ""
@@ -530,6 +573,8 @@ class YtDlpEngine(
                         buildRequest(
                             useCachedInfoJson = false,
                             allowThumbnailEmbed = if (postProcFailed) false else embedThumbnail,
+                            allowSubtitlesAndChapters = !postProcFailed,
+                            useUniversalFormatFallback = formatUnavailable,
                             useFallbackYouTubeClient = ytRetryable
                         )
                     )
@@ -630,14 +675,8 @@ class YtDlpEngine(
     private fun detectPhaseFromLine(line: String): String? =
         Companion.detectPhaseFromLine(line)
 
-    private fun isRetryableYouTubeError(msg: String): Boolean {
-        return msg.contains("403", ignoreCase = true) ||
-            msg.contains("Sign in to confirm", ignoreCase = true) ||
-            msg.contains("not a bot", ignoreCase = true) ||
-            msg.contains("JavaScript runtime", ignoreCase = true) ||
-            msg.contains("SABR", ignoreCase = true) ||
-            msg.contains("PO Token", ignoreCase = true)
-    }
+    private fun isRetryableYouTubeError(msg: String): Boolean =
+        Companion.isRetryableYouTubeError(msg)
 
     fun cancel(taskId: String) {
         try {
@@ -646,28 +685,55 @@ class YtDlpEngine(
         NotificationHelper.cancelTaskProgress(context, taskId)
     }
 
+    /**
+     * Silently updates the bundled yt-dlp binary in the background at most once per 24 hours
+     * (or immediately when the bundled binary is older than the current year, e.g. 2025.11.12).
+     */
+    suspend fun autoUpdateIfStale(): Result<String>? = withContext(Dispatchers.IO) {
+        if (!awaitYtDlpReady()) return@withContext null
+        val lastCheckMs = runCatching { userPrefsRepository.lastYtDlpAutoUpdateMs.first() }.getOrDefault(0L)
+        val nowMs = System.currentTimeMillis()
+        val currentVersion = runCatching { YoutubeDL.getInstance().version(context) }.getOrNull()
+        val staleVersion = isVersionStale(currentVersion)
+        val dueByTime = (nowMs - lastCheckMs) >= AUTO_UPDATE_INTERVAL_MS
+
+        if (!staleVersion && !dueByTime) {
+            return@withContext null
+        }
+
+        ExtractionLogger.log("YT-DLP", "Background auto-update starting (current=${currentVersion ?: "bundled"}, stale=$staleVersion)")
+        val result = updateEngine(channelName = null)
+        if (result.isSuccess) {
+            runCatching { userPrefsRepository.setLastYtDlpAutoUpdateMs(nowMs) }
+        }
+        result
+    }
+
     suspend fun updateEngine(channelName: String? = null): Result<String> = withContext(Dispatchers.IO) {
         awaitYtDlpReady()
-        try {
-            val resolvedChannel = (channelName ?: userPrefsRepository.getDownloadPrefsSnapshot().ytDlpChannel).uppercase()
-            val channel = when (resolvedChannel) {
-                "NIGHTLY" -> YoutubeDL.UpdateChannel.NIGHTLY
-                "MASTER" -> YoutubeDL.UpdateChannel.MASTER
-                else -> YoutubeDL.UpdateChannel.STABLE
+        updateMutex.withLock {
+            try {
+                val resolvedChannel = (channelName ?: userPrefsRepository.getDownloadPrefsSnapshot().ytDlpChannel).uppercase()
+                val channel = when (resolvedChannel) {
+                    "NIGHTLY" -> YoutubeDL.UpdateChannel.NIGHTLY
+                    "MASTER" -> YoutubeDL.UpdateChannel.MASTER
+                    else -> YoutubeDL.UpdateChannel.STABLE
+                }
+                val status = YoutubeDL.getInstance().updateYoutubeDL(context, channel)
+                val version = try { YoutubeDL.getInstance().version(context) } catch (_: Throwable) { null }
+                runCatching { userPrefsRepository.setLastYtDlpAutoUpdateMs(System.currentTimeMillis()) }
+                val verSuffix = if (!version.isNullOrBlank()) " ($version)" else ""
+                val msg = when (status) {
+                    YoutubeDL.UpdateStatus.DONE -> "yt-dlp updated on $resolvedChannel$verSuffix"
+                    YoutubeDL.UpdateStatus.ALREADY_UP_TO_DATE -> "yt-dlp is up to date on $resolvedChannel$verSuffix"
+                    else -> "yt-dlp checked on $resolvedChannel$verSuffix"
+                }
+                ExtractionLogger.log("YT-DLP", msg)
+                Result.success(msg)
+            } catch (e: Exception) {
+                ExtractionLogger.log("YT-DLP", "Update failed: ${e.message}")
+                Result.failure(e)
             }
-            val status = YoutubeDL.getInstance().updateYoutubeDL(context, channel)
-            val version = try { YoutubeDL.getInstance().version(context) } catch (_: Throwable) { null }
-            val verSuffix = if (!version.isNullOrBlank()) " ($version)" else ""
-            val msg = when (status) {
-                YoutubeDL.UpdateStatus.DONE -> "yt-dlp updated on $resolvedChannel$verSuffix"
-                YoutubeDL.UpdateStatus.ALREADY_UP_TO_DATE -> "yt-dlp is up to date on $resolvedChannel$verSuffix"
-                else -> "yt-dlp checked on $resolvedChannel$verSuffix"
-            }
-            ExtractionLogger.log("YT-DLP", msg)
-            Result.success(msg)
-        } catch (e: Exception) {
-            ExtractionLogger.log("YT-DLP", "Update failed: ${e.message}")
-            Result.failure(e)
         }
     }
 
@@ -678,6 +744,28 @@ class YtDlpEngine(
 
     companion object {
         const val FETCH_PROCESS_ID = "stow_fetch"
+        private const val AUTO_UPDATE_INTERVAL_MS = 24L * 60L * 60L * 1000L
+
+        internal fun isVersionStale(version: String?, currentYear: Int = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)): Boolean {
+            val trimmed = version?.trim().orEmpty()
+            if (trimmed.isBlank() || trimmed.equals("bundled", ignoreCase = true)) return true
+            val year = trimmed.substringBefore('.').toIntOrNull() ?: return true
+            return year < currentYear
+        }
+
+        internal fun isRetryableYouTubeError(msg: String): Boolean {
+            return msg.contains("403", ignoreCase = true) ||
+                msg.contains("Sign in to confirm", ignoreCase = true) ||
+                msg.contains("not a bot", ignoreCase = true) ||
+                msg.contains("JavaScript runtime", ignoreCase = true) ||
+                msg.contains("n challenge", ignoreCase = true) ||
+                msg.contains("nsig", ignoreCase = true) ||
+                msg.contains("Only images are available", ignoreCase = true) ||
+                msg.contains("Requested format is not available", ignoreCase = true) ||
+                msg.contains("older than 90 days", ignoreCase = true) ||
+                msg.contains("SABR", ignoreCase = true) ||
+                msg.contains("PO Token", ignoreCase = true)
+        }
         private val AUDIO_EXTS = setOf("mp3", "m4a", "opus", "ogg", "wav", "flac", "aac")
         private val VIDEO_EXTS = setOf("mp4", "mkv", "webm", "mov")
         private val IMAGE_EXTS = setOf("jpg", "jpeg", "png", "webp", "gif")

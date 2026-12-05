@@ -38,7 +38,7 @@ data class SettingsBackupPayload(
     val filenameTemplate: String = "{title}",
     val customAlbumName: String = "Stow",
     val sortByPlatformSubfolder: Boolean = false,
-    val ytDlpChannel: String = "STABLE",
+    val ytDlpChannel: String = "NIGHTLY",
     val sponsorBlockEnabled: Boolean = false,
     val sponsorBlockCategories: String = "sponsor",
     val subtitleLang: String = "en",

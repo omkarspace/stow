@@ -54,6 +54,7 @@ interface UserPrefsRepository {
     val sortByPlatformSubfolder: Flow<Boolean>
     val chargingOnlyDownloads: Flow<Boolean>
     val downloadPresetsJson: Flow<String>
+    val lastYtDlpAutoUpdateMs: Flow<Long>
 
     suspend fun setThemeMode(mode: String)
     suspend fun setAmoledDark(enabled: Boolean)
@@ -83,4 +84,5 @@ interface UserPrefsRepository {
     suspend fun setSortByPlatformSubfolder(enabled: Boolean)
     suspend fun setChargingOnlyDownloads(enabled: Boolean)
     suspend fun setDownloadPresetsJson(json: String)
+    suspend fun setLastYtDlpAutoUpdateMs(epochMs: Long)
 }

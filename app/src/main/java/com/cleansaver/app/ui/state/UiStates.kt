@@ -69,7 +69,7 @@ data class SettingsUiState(
     val qualityPreference: String = "BEST",
     val fileNamingPattern: String = "DEFAULT",
     val customAlbumName: String = "Stow",
-    val ytDlpChannel: String = "STABLE",
+    val ytDlpChannel: String = "NIGHTLY",
     val ytDlpVersion: String = "bundled",
     val incognitoMode: Boolean = false,
     val sponsorBlockEnabled: Boolean = false,
