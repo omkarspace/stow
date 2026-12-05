@@ -150,6 +150,7 @@
       </a>
 
       <nav class="nav-links" aria-label="Primary">
+        <a href="./#screens">Screens</a>
         <a href="./#features">Features</a>
         <a href="./supported-sites/">Supported Sites</a>
         <a href="./compare/">Compare</a>
@@ -159,14 +160,28 @@
 
       <div class="nav-actions">
         <button class="icon-btn" type="button" data-theme-toggle aria-label="Toggle theme">☾</button>
-        <a class="btn btn-primary btn-sm" data-apk-download href="https://github.com/omkarspace/stow/releases/latest">Download APK</a>
+        <a class="btn btn-primary btn-sm nav-dl-btn" data-apk-download href="https://github.com/omkarspace/stow/releases/latest">Download APK</a>
+        <button class="icon-btn mobile-menu-btn" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-drawer" aria-label="Open menu">☰</button>
       </div>
     </div>
+
+    <nav id="mobile-drawer" class="mobile-drawer" aria-label="Mobile navigation" hidden>
+      <div class="container mobile-drawer-inner">
+        <a href="./#screens">App Screens</a>
+        <a href="./#features">Features</a>
+        <a href="./#install">Install &amp; QR Code</a>
+        <a href="./supported-sites/">Supported Sites (1,000+)</a>
+        <a href="./compare/">Stow vs. Seal &amp; YTDLnis</a>
+        <a href="./privacy/">Privacy &amp; Network Audit</a>
+        <a href="./faq/">FAQ</a>
+        <a class="btn btn-primary btn-sm" data-apk-download href="https://github.com/omkarspace/stow/releases/latest">↓ Download Latest APK</a>
+      </div>
+    </nav>
   </header>
 
   <main>
     <!-- Hero -->
-    <section class="hero">
+    <section class="hero" id="top-hero">
       <div class="container hero-grid">
         <div>
           <div class="eyebrow">ANDROID 10–15 · MIT OPEN SOURCE · ZERO ADS</div>
@@ -179,18 +194,20 @@
             <a class="btn btn-primary" data-apk-download href="https://github.com/omkarspace/stow/releases/latest">
               ↓ Download Latest APK
             </a>
-            <a class="btn btn-dark" href="https://github.com/omkarspace/stow" target="_blank" rel="noopener">
+            <button class="btn btn-dark" type="button" data-open-qr>
+              ⊞ Scan QR (Phone)
+            </button>
+            <a class="btn btn-ghost" href="https://github.com/omkarspace/stow" target="_blank" rel="noopener">
               GitHub Source
-            </a>
-            <a class="btn btn-ghost" href="./supported-sites/">
-              1,000+ Sites →
             </a>
           </div>
 
           <div class="release-meta">
             <span>Version: <strong data-latest-version>v3.2.0</strong></span>
-            <span>Build: <strong data-latest-size>arm64-v8a / v7a / x86_64</strong></span>
-            <span>License: <strong>MIT</strong></span>
+            <span>Build: <strong data-latest-size>63.6 MB · arm64-v8a</strong></span>
+            <span data-github-stars-wrap hidden>GitHub: <strong data-github-stars>—</strong></span>
+            <span data-github-downloads-wrap hidden>Downloads: <strong data-github-downloads>—</strong></span>
+            <span>License: <strong>MIT · 0 Trackers</strong></span>
           </div>
 
           <div class="spec-pills">
@@ -198,187 +215,257 @@
             <span class="spec-pill">FFMPEG + ARIA2C</span>
             <span class="spec-pill">BIOMETRIC VAULT</span>
             <span class="spec-pill">DOCKED MINI-PLAYER</span>
-            <span class="spec-pill">ZERO TRACKERS</span>
+            <span class="spec-pill">SHA-256 VERIFIED</span>
           </div>
         </div>
 
         <!-- Interactive 4-Screen Phone Preview -->
         <div class="phone-stage">
           <div class="phone-tabs" role="tablist" aria-label="App screen previews">
-            <button class="phone-tab active" type="button" data-phone-tab="home">01 Dropzone</button>
-            <button class="phone-tab" type="button" data-phone-tab="deck">02 Quality Deck</button>
-            <button class="phone-tab" type="button" data-phone-tab="queue">03 Stack</button>
-            <button class="phone-tab" type="button" data-phone-tab="vault">04 Vault</button>
+            <button class="phone-tab active" type="button" role="tab" aria-selected="true" data-phone-tab="home">01 Dropzone</button>
+            <button class="phone-tab" type="button" role="tab" aria-selected="false" data-phone-tab="deck">02 Quality Deck</button>
+            <button class="phone-tab" type="button" role="tab" aria-selected="false" data-phone-tab="queue">03 Stack</button>
+            <button class="phone-tab" type="button" role="tab" aria-selected="false" data-phone-tab="vault">04 Vault</button>
           </div>
 
-          <div class="phone-frame" aria-label="Interactive Stow Android UI preview">
-            <div class="phone-notch"></div>
+          <div class="phone-halo">
+            <div class="phone-frame" aria-label="Interactive Stow Android UI preview">
+              <div class="phone-notch"></div>
 
-            <!-- Screen 1: Thumb-First Dropzone -->
-            <div class="phone-screen active" data-phone-screen="home">
-              <div style="display:flex;flex-direction:column;gap:10px;">
-                <div class="p-hdr">
-                  <span>STOW®</span>
-                  <span class="p-badge">● NIGHTLY</span>
-                </div>
-                <div style="font-family:var(--font-display);font-size:1.35rem;line-height:1.1;font-weight:700;">
-                  Drop a link.<br />Keep it forever.
-                </div>
-                <div class="p-card" style="border-color:rgba(255,77,28,.45);">
-                  <div style="font-family:var(--font-mono);font-size:.6rem;color:var(--vermilion);margin-bottom:4px;">CLIPBOARD DETECTED · YOUTUBE</div>
-                  <div style="font-size:.74rem;color:#F4F3EE;margin-bottom:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">youtu.be/teenage-engineering-ep133</div>
-                  <div style="display:flex;gap:6px;">
-                    <span class="p-btn">FETCH</span>
-                    <span class="p-btn-sub">MP3</span>
-                    <span class="p-btn-sub">720P</span>
+              <!-- Screen 1: Thumb-First Dropzone -->
+              <div class="phone-screen active" data-phone-screen="home">
+                <div style="display:flex;flex-direction:column;gap:10px;">
+                  <div class="p-hdr">
+                    <span>STOW®</span>
+                    <span class="p-badge">● NIGHTLY</span>
+                  </div>
+                  <div style="font-family:var(--font-display);font-size:1.35rem;line-height:1.1;font-weight:700;">
+                    Drop a link.<br />Keep it forever.
+                  </div>
+                  <div class="p-card" style="border-color:rgba(255,77,28,.45);">
+                    <div style="font-family:var(--font-mono);font-size:.6rem;color:var(--vermilion);margin-bottom:4px;">CLIPBOARD DETECTED · YOUTUBE</div>
+                    <div style="font-size:.74rem;color:#F4F3EE;margin-bottom:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">youtu.be/teenage-engineering-ep133</div>
+                    <div style="display:flex;gap:6px;">
+                      <button class="p-btn p-tap" type="button" data-phone-jump="deck">FETCH</button>
+                      <button class="p-btn-sub p-tap" type="button" data-phone-jump="deck" data-phone-preset="MP3 · 320k">MP3</button>
+                      <button class="p-btn-sub p-tap" type="button" data-phone-jump="deck" data-phone-preset="1080p · MP4">1080P</button>
+                    </div>
+                  </div>
+                  <div style="font-family:var(--font-mono);font-size:.6rem;color:var(--ink-dark-muted);">RECENTLY STOWED</div>
+                  <div class="p-grid2">
+                    <button class="p-tile p-tap" type="button" data-phone-jump="vault" style="text-align:left;">
+                      <div style="font-family:var(--font-mono);font-size:.58rem;color:var(--vermilion);">4K MKV</div>
+                      <div style="font-size:.72rem;font-weight:600;margin-top:4px;color:var(--ink-dark);">Synth Jam 04</div>
+                    </button>
+                    <button class="p-tile p-tap" type="button" data-phone-jump="queue" style="text-align:left;">
+                      <div style="font-family:var(--font-mono);font-size:.58rem;color:var(--green);">CAROUSEL · 8</div>
+                      <div style="font-size:.72rem;font-weight:600;margin-top:4px;color:var(--ink-dark);">Kyoto Stills</div>
+                    </button>
                   </div>
                 </div>
-                <div style="font-family:var(--font-mono);font-size:.6rem;color:var(--ink-dark-muted);">RECENTLY STOWED</div>
-                <div class="p-grid2">
-                  <div class="p-tile">
-                    <div style="font-family:var(--font-mono);font-size:.58rem;color:var(--vermilion);">4K MKV</div>
-                    <div style="font-size:.72rem;font-weight:600;margin-top:4px;">Synth Jam 04</div>
+                <div class="p-dock">
+                  <div style="display:flex;gap:5px;margin-bottom:7px;overflow:hidden;">
+                    <button class="p-btn-sub p-tap" type="button" data-phone-jump="deck" data-phone-preset="4K HDR · MKV">⚡ 4K MKV</button>
+                    <button class="p-btn-sub p-tap" type="button" data-phone-jump="deck" data-phone-preset="MP3 · 320k">⚡ MP3 320K</button>
+                    <button class="p-btn-sub p-tap" type="button" data-phone-jump="deck" data-phone-preset="FLAC · Lossless">⚡ FLAC</button>
                   </div>
-                  <div class="p-tile">
-                    <div style="font-family:var(--font-mono);font-size:.58rem;color:var(--green);">CAROUSEL · 8</div>
-                    <div style="font-size:.72rem;font-weight:600;margin-top:4px;">Kyoto Stills</div>
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                    <span style="font-family:var(--font-mono);font-size:.68rem;color:var(--ink-dark-muted);">Paste URL or batch…</span>
+                    <button class="p-btn p-tap" type="button" data-phone-jump="deck">STOW →</button>
                   </div>
                 </div>
               </div>
-              <div class="p-dock">
-                <div style="display:flex;gap:5px;margin-bottom:7px;overflow:hidden;">
-                  <span class="p-btn-sub">⚡ 4K MKV</span>
-                  <span class="p-btn-sub">⚡ MP3 320K</span>
-                  <span class="p-btn-sub">⚡ 720P</span>
-                </div>
-                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-                  <span style="font-family:var(--font-mono);font-size:.68rem;color:var(--ink-dark-muted);">Paste URL or batch…</span>
-                  <span class="p-btn">STOW →</span>
-                </div>
-              </div>
-            </div>
 
-            <!-- Screen 2: Visual Quality Deck -->
-            <div class="phone-screen" data-phone-screen="deck">
-              <div style="display:flex;flex-direction:column;gap:9px;">
-                <div class="p-hdr">
-                  <span>QUALITY DECK</span>
-                  <span class="p-badge">YOUTUBE</span>
+              <!-- Screen 2: Visual Quality Deck -->
+              <div class="phone-screen" data-phone-screen="deck">
+                <div style="display:flex;flex-direction:column;gap:9px;">
+                  <div class="p-hdr">
+                    <span>QUALITY DECK</span>
+                    <span class="p-badge">YOUTUBE</span>
+                  </div>
+                  <div class="p-card" style="background:linear-gradient(135deg,#251714,#1A1C20);padding:13px;">
+                    <div style="font-family:var(--font-mono);font-size:.6rem;color:var(--vermilion);">16:9 PREVIEW · 14:22</div>
+                    <div style="font-family:var(--font-display);font-size:.88rem;font-weight:700;margin-top:4px;">Braun &amp; Teenage Engineering Industrial Design</div>
+                  </div>
+                  <div class="p-grid2" role="group" aria-label="Select demo quality format">
+                    <button class="p-tile p-tap selected" type="button" data-phone-format="4K HDR · MKV" style="text-align:left;">
+                      <div style="font-family:var(--font-mono);font-size:.58rem;color:var(--vermilion);">RECOMMENDED</div>
+                      <div style="font-weight:700;font-size:.84rem;color:var(--ink-dark);">4K HDR · MKV</div>
+                      <div style="font-family:var(--font-mono);font-size:.58rem;color:var(--ink-dark-muted);">AV1 · 184 MB</div>
+                    </button>
+                    <button class="p-tile p-tap" type="button" data-phone-format="1080p · MP4" style="text-align:left;">
+                      <div style="font-family:var(--font-mono);font-size:.58rem;color:var(--ink-dark-muted);">COMPAT</div>
+                      <div style="font-weight:700;font-size:.84rem;color:var(--ink-dark);">1080p · MP4</div>
+                      <div style="font-family:var(--font-mono);font-size:.58rem;color:var(--ink-dark-muted);">H.264 · 62 MB</div>
+                    </button>
+                    <button class="p-tile p-tap" type="button" data-phone-format="MP3 · 320k" style="text-align:left;">
+                      <div style="font-weight:700;font-size:.84rem;color:var(--ink-dark);">MP3 · 320k</div>
+                      <div style="font-family:var(--font-mono);font-size:.58rem;color:var(--ink-dark-muted);">AUDIO · 18 MB</div>
+                    </button>
+                    <button class="p-tile p-tap" type="button" data-phone-format="FLAC · Lossless" style="text-align:left;">
+                      <div style="font-weight:700;font-size:.84rem;color:var(--ink-dark);">FLAC · Lossless</div>
+                      <div style="font-family:var(--font-mono);font-size:.58rem;color:var(--ink-dark-muted);">AUDIO · 54 MB</div>
+                    </button>
+                  </div>
+                  <div style="display:flex;flex-wrap:wrap;gap:5px;">
+                    <button class="p-btn-sub p-tap" type="button" data-phone-pill>✂ Trim</button>
+                    <button class="p-btn-sub p-tap active" type="button" data-phone-pill>CC Subs</button>
+                    <button class="p-btn-sub p-tap active" type="button" data-phone-pill>◈ Cover</button>
+                    <button class="p-btn-sub p-tap" type="button" data-phone-pill>🕶 Incognito</button>
+                  </div>
                 </div>
-                <div class="p-card" style="background:linear-gradient(135deg,#251714,#1A1C20);padding:14px;">
-                  <div style="font-family:var(--font-mono);font-size:.6rem;color:var(--vermilion);">16:9 PREVIEW · 14:22</div>
-                  <div style="font-family:var(--font-display);font-size:.9rem;font-weight:700;margin-top:4px;">Braun &amp; Teenage Engineering Industrial Design</div>
-                </div>
-                <div class="p-grid2">
-                  <div class="p-tile selected">
-                    <div style="font-family:var(--font-mono);font-size:.62rem;color:var(--vermilion);">RECOMMENDED</div>
-                    <div style="font-weight:700;font-size:.86rem;">4K HDR · MKV</div>
-                    <div style="font-family:var(--font-mono);font-size:.6rem;color:var(--ink-dark-muted);">AV1 · 184 MB</div>
-                  </div>
-                  <div class="p-tile">
-                    <div style="font-family:var(--font-mono);font-size:.62rem;color:var(--ink-dark-muted);">COMPAT</div>
-                    <div style="font-weight:700;font-size:.86rem;">1080p · MP4</div>
-                    <div style="font-family:var(--font-mono);font-size:.6rem;color:var(--ink-dark-muted);">H.264 · 62 MB</div>
-                  </div>
-                  <div class="p-tile">
-                    <div style="font-weight:700;font-size:.86rem;">MP3 · 320k</div>
-                    <div style="font-family:var(--font-mono);font-size:.6rem;color:var(--ink-dark-muted);">AUDIO · 18 MB</div>
-                  </div>
-                  <div class="p-tile">
-                    <div style="font-weight:700;font-size:.86rem;">FLAC · Lossless</div>
-                    <div style="font-family:var(--font-mono);font-size:.6rem;color:var(--ink-dark-muted);">AUDIO · 54 MB</div>
-                  </div>
-                </div>
-                <div style="display:flex;flex-wrap:wrap;gap:5px;">
-                  <span class="p-btn-sub">✂ Trim</span>
-                  <span class="p-btn-sub">CC Subs</span>
-                  <span class="p-btn-sub">◈ Cover</span>
-                  <span class="p-btn-sub">🕶 Incognito</span>
+                <div style="text-align:center;">
+                  <button id="phone-deck-cta" class="p-btn p-tap" type="button" data-phone-jump="queue" style="display:block;width:100%;padding:10px;">DOWNLOAD 4K HDR · MKV →</button>
                 </div>
               </div>
-              <div style="text-align:center;">
-                <span class="p-btn" style="display:block;padding:10px;">DOWNLOAD 4K HDR · MKV →</span>
-              </div>
-            </div>
 
-            <!-- Screen 3: Activity Stack Queue -->
-            <div class="phone-screen" data-phone-screen="queue">
-              <div style="display:flex;flex-direction:column;gap:10px;">
-                <div class="p-hdr">
-                  <span>ACTIVITY</span>
-                  <span class="p-badge">● 2 LIVE</span>
+              <!-- Screen 3: Activity Stack Queue -->
+              <div class="phone-screen" data-phone-screen="queue">
+                <div style="display:flex;flex-direction:column;gap:10px;">
+                  <div class="p-hdr">
+                    <span>ACTIVITY</span>
+                    <span class="p-badge" id="phone-queue-status">● 2 LIVE</span>
+                  </div>
+                  <div class="p-card" style="display:flex;justify-content:space-between;align-items:center;">
+                    <div>
+                      <div style="font-family:var(--font-mono);font-size:.58rem;color:var(--ink-dark-muted);">LIVE THROUGHPUT</div>
+                      <div id="phone-throughput" style="font-family:var(--font-display);font-size:1.18rem;font-weight:700;color:var(--vermilion);">14.8 MB/s</div>
+                    </div>
+                    <button id="phone-pause-btn" class="p-btn-sub p-tap" type="button">PAUSE ALL</button>
+                  </div>
+                  <div class="p-card">
+                    <div style="display:flex;justify-content:space-between;align-items:center;">
+                      <div style="font-size:.8rem;font-weight:700;">Japan Trip Highlight</div>
+                      <span class="p-badge" id="phone-stack-count">8/10 SLIDES</span>
+                    </div>
+                    <div style="font-family:var(--font-mono);font-size:.6rem;color:var(--ink-dark-muted);margin-top:3px;">INSTAGRAM CAROUSEL STACK</div>
+                    <div class="p-seg-bar" id="phone-seg-bar">
+                      <span class="p-seg on"></span><span class="p-seg on"></span><span class="p-seg on"></span><span class="p-seg on"></span>
+                      <span class="p-seg on"></span><span class="p-seg on"></span><span class="p-seg on"></span><span class="p-seg on"></span>
+                      <span class="p-seg on"></span><span class="p-seg"></span><span class="p-seg"></span><span class="p-seg"></span>
+                    </div>
+                  </div>
+                  <div class="p-card">
+                    <div style="display:flex;justify-content:space-between;align-items:center;">
+                      <div style="font-size:.8rem;font-weight:700;">Lo-Fi Tape Mix.mp3</div>
+                      <span style="font-family:var(--font-mono);font-size:.64rem;color:var(--green);">SAVED</span>
+                    </div>
+                    <div style="font-family:var(--font-mono);font-size:.6rem;color:var(--ink-dark-muted);margin-top:3px;">SOUNDCLOUD · 320 KBPS · 28.4 MB</div>
+                  </div>
                 </div>
-                <div class="p-card" style="display:flex;justify-content:space-between;align-items:center;">
+                <div style="font-family:var(--font-mono);font-size:.62rem;color:var(--ink-dark-muted);text-align:center;">
+                  PAUSE &amp; RESUME PRESERVES .PART FILES
+                </div>
+              </div>
+
+              <!-- Screen 4: Media Vault + Mini-Player -->
+              <div class="phone-screen" data-phone-screen="vault">
+                <div style="display:flex;flex-direction:column;gap:9px;">
+                  <div class="p-hdr">
+                    <span>VAULT</span>
+                    <span class="p-badge">48 · 1.4 GB</span>
+                  </div>
+                  <div style="display:flex;gap:5px;overflow:hidden;">
+                    <button class="p-btn p-tap" type="button" data-vault-filter="all">ALL</button>
+                    <button class="p-btn-sub p-tap" type="button" data-vault-filter="video">VIDEOS</button>
+                    <button class="p-btn-sub p-tap" type="button" data-vault-filter="music">MUSIC</button>
+                  </div>
+                  <div class="p-grid2">
+                    <div class="p-tile" data-vault-item="video" style="min-height:92px;">
+                      <div style="font-family:var(--font-mono);font-size:.58rem;color:var(--vermilion);">16:10 · 14:22</div>
+                      <div style="font-size:.74rem;font-weight:700;margin-top:26px;">Design Talk 4K</div>
+                    </div>
+                    <div class="p-tile" data-vault-item="video" style="min-height:112px;">
+                      <div style="font-family:var(--font-mono);font-size:.58rem;color:var(--green);">9:16 · REEL</div>
+                      <div style="font-size:.74rem;font-weight:700;margin-top:46px;">Tokyo Rain</div>
+                    </div>
+                    <div class="p-tile" data-vault-item="music" style="min-height:74px;grid-column:span 2;display:flex;justify-content:space-between;align-items:center;">
+                      <div>
+                        <div style="font-family:var(--font-mono);font-size:.58rem;color:var(--vermilion);">FLAC · LOSSLESS</div>
+                        <div style="font-size:.74rem;font-weight:700;margin-top:3px;">Ambient Synth Tape</div>
+                      </div>
+                      <span style="font-family:var(--font-mono);font-size:.6rem;color:var(--ink-dark-muted);">54 MB</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="p-card" style="border-color:var(--vermilion);display:flex;justify-content:space-between;align-items:center;padding:9px 11px;">
                   <div>
-                    <div style="font-family:var(--font-mono);font-size:.58rem;color:var(--ink-dark-muted);">LIVE THROUGHPUT</div>
-                    <div style="font-family:var(--font-display);font-size:1.18rem;font-weight:700;color:var(--vermilion);">14.8 MB/s</div>
+                    <div style="font-family:var(--font-mono);font-size:.58rem;color:var(--vermilion);">
+                      <span id="phone-player-state">▶ PLAYING</span> ·
+                      <button id="phone-speed-btn" class="p-inline-btn" type="button" title="Change playback speed">1.25×</button>
+                    </div>
+                    <div style="font-size:.74rem;font-weight:700;">Ambient Synth Podcast</div>
                   </div>
-                  <span class="p-btn-sub">PAUSE ALL</span>
-                </div>
-                <div class="p-card">
-                  <div style="display:flex;justify-content:space-between;align-items:center;">
-                    <div style="font-size:.8rem;font-weight:700;">Japan Trip Highlight</div>
-                    <span class="p-badge">7/10 SLIDES</span>
-                  </div>
-                  <div style="font-family:var(--font-mono);font-size:.6rem;color:var(--ink-dark-muted);margin-top:3px;">INSTAGRAM CAROUSEL STACK</div>
-                  <div class="p-seg-bar">
-                    <span class="p-seg on"></span><span class="p-seg on"></span><span class="p-seg on"></span><span class="p-seg on"></span>
-                    <span class="p-seg on"></span><span class="p-seg on"></span><span class="p-seg on"></span><span class="p-seg on"></span>
-                    <span class="p-seg"></span><span class="p-seg"></span><span class="p-seg"></span><span class="p-seg"></span>
-                  </div>
-                </div>
-                <div class="p-card">
-                  <div style="display:flex;justify-content:space-between;align-items:center;">
-                    <div style="font-size:.8rem;font-weight:700;">Lo-Fi Tape Mix.mp3</div>
-                    <span style="font-family:var(--font-mono);font-size:.64rem;color:var(--green);">SAVED</span>
-                  </div>
-                  <div style="font-family:var(--font-mono);font-size:.6rem;color:var(--ink-dark-muted);margin-top:3px;">SOUNDCLOUD · 320 KBPS · 28.4 MB</div>
+                  <button id="phone-play-btn" class="p-btn p-tap" type="button" aria-label="Toggle demo audio playback">❚❚</button>
                 </div>
               </div>
-              <div style="font-family:var(--font-mono);font-size:.62rem;color:var(--ink-dark-muted);text-align:center;">
-                PAUSE &amp; RESUME PRESERVES .PART FILES
-              </div>
-            </div>
 
-            <!-- Screen 4: Media Vault + Mini-Player -->
-            <div class="phone-screen" data-phone-screen="vault">
-              <div style="display:flex;flex-direction:column;gap:9px;">
-                <div class="p-hdr">
-                  <span>VAULT</span>
-                  <span class="p-badge">48 · 1.4 GB</span>
-                </div>
-                <div style="display:flex;gap:5px;overflow:hidden;">
-                  <span class="p-btn">ALL</span>
-                  <span class="p-btn-sub">VIDEOS</span>
-                  <span class="p-btn-sub">MUSIC</span>
-                  <span class="p-btn-sub">YOUTUBE</span>
-                </div>
-                <div class="p-grid2">
-                  <div class="p-tile" style="min-height:92px;">
-                    <div style="font-family:var(--font-mono);font-size:.58rem;color:var(--vermilion);">16:10 · 14:22</div>
-                    <div style="font-size:.74rem;font-weight:700;margin-top:26px;">Design Talk 4K</div>
-                  </div>
-                  <div class="p-tile" style="min-height:118px;">
-                    <div style="font-family:var(--font-mono);font-size:.58rem;color:var(--green);">9:16 · REEL</div>
-                    <div style="font-size:.74rem;font-weight:700;margin-top:52px;">Tokyo Rain</div>
-                  </div>
-                </div>
+              <div class="phone-nav" role="tablist" aria-label="Phone bottom navigation">
+                <button class="on" type="button" data-phone-nav="stow" data-phone-jump="home">STOW</button>
+                <button type="button" data-phone-nav="queue" data-phone-jump="queue">QUEUE</button>
+                <button type="button" data-phone-nav="vault" data-phone-jump="vault">VAULT</button>
               </div>
-              <div class="p-card" style="border-color:var(--vermilion);display:flex;justify-content:space-between;align-items:center;padding:9px 11px;">
-                <div>
-                  <div style="font-family:var(--font-mono);font-size:.58rem;color:var(--vermilion);">▶ PLAYING · 1.25×</div>
-                  <div style="font-size:.74rem;font-weight:700;">Ambient Synth Podcast</div>
-                </div>
-                <span class="p-btn">❚❚</span>
-              </div>
-            </div>
-
-            <div class="phone-nav" aria-hidden="true">
-              <span class="on" data-phone-nav="stow">STOW</span>
-              <span data-phone-nav="queue">QUEUE</span>
-              <span data-phone-nav="vault">VAULT</span>
             </div>
           </div>
+          <div class="phone-hint">INTERACTIVE HARDWARE DEMO · TAP INSIDE THE PHONE</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3-Tap Android Workflow Strip -->
+    <section class="section" style="padding:18px 0 20px;" aria-label="How Stow works in 3 taps">
+      <div class="container">
+        <div class="flow-strip reveal">
+          <div class="flow-step">
+            <span class="feature-num">01 / SHARE</span>
+            <h3>Share from any Android app</h3>
+            <p>Tap <strong>Share → Stow</strong> from YouTube, Instagram, TikTok, Reddit, or X — or paste a batch of links in the bottom Dropzone.</p>
+          </div>
+          <div class="flow-step">
+            <span class="feature-num">02 / PICK</span>
+            <h3>Choose format in Quality Deck</h3>
+            <p>Pick 4K HDR MKV, 1080p MP4, MP3 320k, FLAC, or Stack all carousel slides — with 1-tap Trim, Subtitles &amp; SponsorBlock.</p>
+          </div>
+          <div class="flow-step">
+            <span class="feature-num">03 / STOW</span>
+            <h3>Saved locally forever</h3>
+            <p>Extracted 100% on-device via <code>yt-dlp</code> + <code>FFmpeg</code> straight to your Gallery, SD card, or biometric Media Vault.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Visual Hardware Screen Showcase -->
+    <section class="section" id="screens">
+      <div class="container">
+        <div class="section-header reveal">
+          <div class="eyebrow">VISUAL INTERFACE GALLERY</div>
+          <h2>Every screen built for speed, not ad banners.</h2>
+          <p>Tap any spread to inspect the Tactile Hardware UI up close — zero popups, zero clutter, bundled offline typography.</p>
+        </div>
+
+        <div class="gallery-grid reveal">
+          <figure class="screen-card">
+            <button class="screen-trigger" type="button" data-lightbox-src="./assets/producthunt/02-quality-deck-1270x760.png" data-lightbox-caption="Thumb-First Dropzone &amp; Visual Quality Deck — 4K HDR MKV, 1080p MP4, MP3 320k, FLAC, Clip Trim, Subtitles &amp; SponsorBlock.">
+              <img src="./assets/producthunt/02-quality-deck-1270x760.png" alt="Stow Android App — Thumb-First Dropzone and Visual Quality Deck screens" loading="lazy" width="1270" height="760" />
+              <span class="zoom-pill">⤢ INSPECT</span>
+            </button>
+            <figcaption>
+              <span class="feature-num" style="margin-bottom:4px;">01 / DROPZONE &amp; QUALITY DECK</span>
+              <p>One-handed bottom input dock paired with 2-column tactile format tiles and modifier pills.</p>
+            </figcaption>
+          </figure>
+
+          <figure class="screen-card">
+            <button class="screen-trigger" type="button" data-lightbox-src="./assets/producthunt/03-stacks-vault-1270x760.png" data-lightbox-caption="Activity Stacks Queue &amp; Biometric Media Vault — live throughput, grouped multi-slide carousels, masonry vault, and docked audio mini-player.">
+              <img src="./assets/producthunt/03-stacks-vault-1270x760.png" alt="Stow Android App — Activity Stacks Queue and Media Vault with Docked Audio Mini-Player" loading="lazy" width="1270" height="760" />
+              <span class="zoom-pill">⤢ INSPECT</span>
+            </button>
+            <figcaption>
+              <span class="feature-num" style="margin-bottom:4px;">02 / ACTIVITY STACKS &amp; MEDIA VAULT</span>
+              <p>Collapsible carousel download stacks, aspect-ratio masonry vault, biometric lock, and docked audio mini-player.</p>
+            </figcaption>
+          </figure>
         </div>
       </div>
     </section>
@@ -559,28 +646,60 @@
     <!-- Install & Integrations -->
     <section class="section" id="install">
       <div class="container">
-        <div class="section-header">
+        <div class="section-header reveal">
           <div class="eyebrow">GET STARTED IN 30 SECONDS</div>
           <h2>Install Stow on Android 10–15.</h2>
-          <p>Download directly from GitHub Releases or keep Stow updated automatically with Obtainium.</p>
+          <p>Download directly for your phone’s architecture, scan the QR code from desktop, or auto-update with Obtainium.</p>
         </div>
 
-        <div class="grid-2">
+        <div class="install-grid reveal">
+          <!-- Card A: 3-ABI Direct APK Selector -->
           <div class="hw-block">
             <span class="feature-num">OPTION A · DIRECT APK</span>
-            <h3>Download from GitHub Releases</h3>
-            <p style="margin-bottom:14px;">Pick <strong>arm64-v8a</strong> for almost all modern Android phones (2018+). Every release ships with SHA-256 <code>checksums.txt</code>.</p>
+            <h3>Pick your Android ABI</h3>
+            <p style="margin-bottom:14px;">Choose <strong>arm64-v8a</strong> for almost all modern Android phones (2018+). Every build ships with SHA-256 <code>checksums.txt</code>.</p>
+
+            <div class="abi-tabs" role="group" aria-label="Select Android CPU architecture">
+              <button class="chip-btn active" type="button" data-abi="arm64-v8a">arm64-v8a (Rec.)</button>
+              <button class="chip-btn" type="button" data-abi="armeabi-v7a">armeabi-v7a (32-bit)</button>
+              <button class="chip-btn" type="button" data-abi="x86_64">x86_64 (Emulator)</button>
+            </div>
+
+            <div class="abi-meta">
+              <span id="abi-filename">stow-v3.2.0-arm64-v8a.apk</span>
+              <strong id="abi-size">63.6 MB</strong>
+            </div>
+
             <div class="cta-row" style="margin-bottom:0;">
-              <a class="btn btn-primary btn-sm" data-apk-download href="https://github.com/omkarspace/stow/releases/latest">↓ Download arm64 APK</a>
-              <a class="btn btn-dark btn-sm" href="https://github.com/omkarspace/stow/releases" target="_blank" rel="noopener">All Releases &amp; Checksums</a>
+              <a id="abi-download-btn" class="btn btn-primary btn-sm" data-apk-download href="https://github.com/omkarspace/stow/releases/latest">↓ Download arm64-v8a APK</a>
+              <a id="abi-checksum-link" class="btn btn-dark btn-sm" href="https://github.com/omkarspace/stow/releases/latest" target="_blank" rel="noopener">SHA-256 Checksums</a>
             </div>
           </div>
 
+          <!-- Card B: Scan QR to Install on Android -->
+          <div class="hw-block qr-card">
+            <span class="feature-num">OPTION B · DESKTOP → PHONE</span>
+            <h3>Scan to install on Android</h3>
+            <div class="qr-frame">
+              <img src="./assets/qr-release.svg" alt="Scan QR code with your Android camera to download the latest Stow APK release" width="164" height="164" loading="lazy" />
+            </div>
+            <p style="font-size:.86rem;text-align:center;">Point your Android camera here to open the latest GitHub Release directly on your phone.</p>
+          </div>
+
+          <!-- Card C: Obtainium + YouTube ReVanced with 1-Click Copy -->
           <div class="hw-block">
-            <span class="feature-num">OPTION B · AUTO-UPDATES &amp; REVANCED</span>
+            <span class="feature-num">OPTION C · AUTO-UPDATES &amp; REVANCED</span>
             <h3>Obtainium + YouTube ReVanced</h3>
-            <p>Add <code>https://github.com/omkarspace/stow</code> in <strong>Obtainium</strong> for automatic ABI-matched updates. For <strong>YouTube ReVanced</strong> external downloads, set the package name to:</p>
-            <div class="code-box">com.cleansaver.app</div>
+            <p style="margin-bottom:10px;">Track automatic ABI-matched updates in <strong>Obtainium</strong>:</p>
+            <div class="copy-row">
+              <code>https://github.com/omkarspace/stow</code>
+              <button class="copy-btn" type="button" data-copy="https://github.com/omkarspace/stow">COPY</button>
+            </div>
+            <p style="margin:12px 0 8px;">Hook into <strong>YouTube ReVanced</strong> external downloader:</p>
+            <div class="copy-row">
+              <code>com.cleansaver.app</code>
+              <button class="copy-btn" type="button" data-copy="com.cleansaver.app">COPY</button>
+            </div>
           </div>
         </div>
       </div>
@@ -620,7 +739,73 @@
         </div>
       </div>
     </section>
+
+    <!-- Indie Open-Source Maker Note -->
+    <section class="section" style="padding:12px 0 36px;" aria-label="Maker note">
+      <div class="container">
+        <div class="maker-note reveal">
+          <div class="maker-note-copy">
+            <img src="./favicon.svg" alt="Stow Ceramic Logo" width="44" height="44" />
+            <div>
+              <div class="eyebrow" style="margin-bottom:4px;">INDIE OPEN-SOURCE HARDWARE SOFTWARE</div>
+              <strong>Built in the open by @omkarspace</strong> — no VC ads, no cloud proxy, no telemetry. Just a fast, tactile local downloader for Android.
+            </div>
+          </div>
+          <div class="cta-row" style="margin:0;">
+            <a class="btn btn-primary btn-sm" href="https://github.com/omkarspace/stow" target="_blank" rel="noopener">★ Star on GitHub</a>
+            <a class="btn btn-dark btn-sm" data-apk-download href="https://github.com/omkarspace/stow/releases/latest">↓ Get APK</a>
+          </div>
+        </div>
+      </div>
+    </section>
   </main>
+
+  <!-- Sticky Mobile Download Bar -->
+  <div id="sticky-mobile-bar" class="sticky-mobile-bar" hidden>
+    <div class="sticky-mobile-info">
+      <img src="./favicon.svg" alt="" width="30" height="30" />
+      <div>
+        <strong>Stow® <span data-latest-version>v3.2.0</span></strong>
+        <span>Free · On-Device Android APK</span>
+      </div>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px;">
+      <a class="btn btn-primary btn-sm" data-apk-download href="https://github.com/omkarspace/stow/releases/latest">↓ APK</a>
+      <button id="sticky-mobile-close" class="icon-btn" type="button" aria-label="Dismiss download bar" style="width:32px;height:32px;font-size:.85rem;">✕</button>
+    </div>
+  </div>
+
+  <!-- QR Install Modal -->
+  <div id="qr-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="qr-modal-title" hidden>
+    <div class="modal-panel">
+      <div class="modal-header">
+        <div>
+          <div class="eyebrow" style="margin-bottom:2px;">DESKTOP → ANDROID</div>
+          <h3 id="qr-modal-title" style="margin:0;font-family:var(--font-display);">Scan to install Stow</h3>
+        </div>
+        <button class="icon-btn" type="button" data-close-modal aria-label="Close QR dialog">✕</button>
+      </div>
+      <div class="qr-frame" style="margin:18px auto;">
+        <img src="./assets/qr-release.svg" alt="QR code to download Stow Android APK" width="200" height="200" />
+      </div>
+      <p style="margin:0 0 14px;color:var(--ink-dark-muted);font-size:.9rem;text-align:center;">
+        Point your Android phone camera at the QR code to open the latest <strong>GitHub Release</strong> (<span data-latest-version>v3.2.0</span>) and install the signed APK.
+      </p>
+      <div class="copy-row">
+        <code>https://github.com/omkarspace/stow/releases/latest</code>
+        <button class="copy-btn" type="button" data-copy="https://github.com/omkarspace/stow/releases/latest">COPY</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Screen Lightbox Modal -->
+  <div id="lightbox-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-label="Inspect app screen" hidden>
+    <div class="lightbox-panel">
+      <button class="icon-btn lightbox-close" type="button" data-close-modal aria-label="Close preview">✕</button>
+      <img id="lightbox-img" src="" alt="Stow Android app screen preview" />
+      <p id="lightbox-caption"></p>
+    </div>
+  </div>
 
   <footer class="site-footer">
     <div class="container">
