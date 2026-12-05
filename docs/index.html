@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Stow — Free Open-Source Android Video & Audio Downloader (yt-dlp + FFmpeg)</title>
+  <meta name="description" content="Download YouTube 4K MKV, Instagram Carousels & Highlights, TikTok slideshows, Reddit galleries & MP3/FLAC audio 100% on-device on Android. Free, MIT open-source, zero ads, zero trackers." />
+  <meta name="keywords" content="Stow Android app, open source video downloader android, yt-dlp android app, download instagram carousel android, download youtube 4k mkv android, tiktok photo slideshow downloader, reddit video with audio downloader, Seal alternative, YTDLnis alternative" />
+  <link rel="canonical" href="https://omkarspace.github.io/stow/" />
+  <meta name="theme-color" content="#111214" />
+
+  <!-- Open Graph / Social Sharing -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Stow®" />
+  <meta property="og:url" content="https://omkarspace.github.io/stow/" />
+  <meta property="og:title" content="Stow® — Drop a link. Keep it forever." />
+  <meta property="og:description" content="Free, open-source, 100% on-device Android media downloader for 1,000+ sites. Powered by embedded yt-dlp Nightly, QuickJS & FFmpeg. Zero ads, zero trackers." />
+  <meta property="og:image" content="https://omkarspace.github.io/stow/assets/og-card.jpg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+
+  <!-- Twitter / X Card -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Stow® — 100% On-Device Android Media Downloader" />
+  <meta name="twitter:description" content="YouTube 4K MKV, Instagram Carousels & Highlights, TikTok, Reddit & SoundCloud. Zero ads, zero login, MIT open-source." />
+  <meta name="twitter:image" content="https://omkarspace.github.io/stow/assets/og-card.jpg" />
+
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+
+  <!-- Structured Data: SoftwareApplication + FAQPage -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "SoftwareApplication",
+        "name": "Stow",
+        "alternateName": "Stow Media Downloader",
+        "operatingSystem": "Android 10, Android 11, Android 12, Android 13, Android 14, Android 15",
+        "applicationCategory": "MultimediaApplication",
+        "softwareVersion": "3.2.0",
+        "license": "https://opensource.org/licenses/MIT",
+        "isAccessibleForFree": true,
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        },
+        "url": "https://omkarspace.github.io/stow/",
+        "downloadUrl": "https://github.com/omkarspace/stow/releases/latest",
+        "codeRepository": "https://github.com/omkarspace/stow",
+        "description": "Free, open-source, 100% on-device universal video and audio downloader for Android powered by yt-dlp Nightly, QuickJS, FFmpeg, and Aria2c. Supports 1,000+ sites including YouTube 4K MKV, Instagram Carousels & Highlights, TikTok slideshows, Reddit galleries, X, and SoundCloud."
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Is Stow free and safe to use on Android?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. Stow is 100% free and MIT open-source with zero ads, zero trackers, zero analytics, and zero third-party proxy servers. Every download runs locally on your Android device via embedded yt-dlp and FFmpeg."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Can Stow download Instagram Carousels, Highlights, and Reddit Galleries?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. Stow includes native multi-slide extractors for Instagram Carousels, Story Highlights, Reddit Galleries and DASH video+audio, TikTok photo slideshows, and X multi-photo posts — grouping slides neatly into collapsible Activity Stacks."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does Stow require signing into YouTube or Instagram?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No login is required for public videos, Reels, Shorts, Carousels, or audio. For age-restricted videos or Instagram Highlights, Stow offers an optional 100% local WebView Cookie Generator that saves Netscape cookies strictly on-device."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container nav-inner">
+      <a class="brand" href="./">
+        <img src="./favicon.svg" alt="Stow logo" width="32" height="32" />
+        <span>STOW®</span>
+        <span class="live-led">ON-DEVICE</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary">
+        <a href="./#features">Features</a>
+        <a href="./supported-sites/">Supported Sites</a>
+        <a href="./#compare">Compare</a>
+        <a href="./privacy/">Privacy</a>
+        <a href="./faq/">FAQ</a>
+      </nav>
+
+      <div class="nav-actions">
+        <button class="icon-btn" type="button" data-theme-toggle aria-label="Toggle theme">☾</button>
+        <a class="btn btn-primary btn-sm" data-apk-download href="https://github.com/omkarspace/stow/releases/latest">Download APK</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero -->
+    <section class="hero">
+      <div class="container hero-grid">
+        <div>
+          <div class="eyebrow">ANDROID 10–15 · MIT OPEN SOURCE · ZERO ADS</div>
+          <h1>Drop a link.<br />Keep it forever.</h1>
+          <p class="lead">
+            <strong>Stow</strong> is a tactile, 100% on-device media downloader for Android. Save YouTube 4K MKV, Instagram Carousels &amp; Highlights, TikTok slideshows, Reddit video+audio, and lossless music from <strong>1,000+ sites</strong> — powered by embedded <code>yt-dlp</code> Nightly, QuickJS &amp; FFmpeg.
+          </p>
+
+          <div class="cta-row">
+            <a class="btn btn-primary" data-apk-download href="https://github.com/omkarspace/stow/releases/latest">
+              ↓ Download Latest APK
+            </a>
+            <a class="btn btn-dark" href="https://github.com/omkarspace/stow" target="_blank" rel="noopener">
+              GitHub Source
+            </a>
+            <a class="btn btn-ghost" href="./supported-sites/">
+              1,000+ Sites →
+            </a>
+          </div>
+
+          <div class="release-meta">
+            <span>Version: <strong data-latest-version>v3.2.0</strong></span>
+            <span>Build: <strong data-latest-size>arm64-v8a / v7a / x86_64</strong></span>
+            <span>License: <strong>MIT</strong></span>
+          </div>
+
+          <div class="spec-pills">
+            <span class="spec-pill">YT-DLP NIGHTLY + QUICKJS</span>
+            <span class="spec-pill">FFMPEG + ARIA2C</span>
+            <span class="spec-pill">BIOMETRIC VAULT</span>
+            <span class="spec-pill">DOCKED MINI-PLAYER</span>
+            <span class="spec-pill">ZERO TRACKERS</span>
+          </div>
+        </div>
+
+        <!-- Interactive 4-Screen Phone Preview -->
+        <div class="phone-stage">
+          <div class="phone-tabs" role="tablist" aria-label="App screen previews">
+            <button class="phone-tab active" type="button" data-phone-tab="home">01 Dropzone</button>
+            <button class="phone-tab" type="button" data-phone-tab="deck">02 Quality Deck</button>
+            <button class="phone-tab" type="button" data-phone-tab="queue">03 Stack</button>
+            <button class="phone-tab" type="button" data-phone-tab="vault">04 Vault</button>
+          </div>
+
+          <div class="phone-frame" aria-label="Interactive Stow Android UI preview">
+            <div class="phone-notch"></div>
+
+            <!-- Screen 1: Thumb-First Dropzone -->
+            <div class="phone-screen active" data-phone-screen="home">
+              <div style="display:flex;flex-direction:column;gap:10px;">
+                <div class="p-hdr">
+                  <span>STOW®</span>
+                  <span class="p-badge">● NIGHTLY</span>
+                </div>
+                <div style="font-family:var(--font-display);font-size:1.35rem;line-height:1.1;font-weight:700;">
+                  Drop a link.<br />Keep it forever.
+                </div>
+                <div class="p-card" style="border-color:rgba(255,77,28,.45);">
+                  <div style="font-family:var(--font-mono);font-size:.6rem;color:var(--vermilion);margin-bottom:4px;">CLIPBOARD DETECTED · YOUTUBE</div>
+                  <div style="font-size:.74rem;color:#F4F3EE;margin-bottom:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">youtu.be/teenage-engineering-ep133</div>
+                  <div style="display:flex;gap:6px;">
+                    <span class="p-btn">FETCH</span>
+                    <span class="p-btn-sub">MP3</span>
+                    <span class="p-btn-sub">720P</span>
+                  </div>
+                </div>
+                <div style="font-family:var(--font-mono);font-size:.6rem;color:var(--ink-dark-muted);">RECENTLY STOWED</div>
+                <div class="p-grid2">
+                  <div class="p-tile">
+                    <div style="font-family:var(--font-mono);font-size:.58rem;color:var(--vermilion);">4K MKV</div>
+                    <div style="font-size:.72rem;font-weight:600;margin-top:4px;">Synth Jam 04</div>
+                  </div>
+                  <div class="p-tile">
+                    <div style="font-family:var(--font-mono);font-size:.58rem;color:var(--green);">CAROUSEL · 8</div>
+                    <div style="font-size:.72rem;font-weight:600;margin-top:4px;">Kyoto Stills</div>
+                  </div>
+                </div>
+              </div>
+              <div class="p-dock">
+                <div style="display:flex;gap:5px;margin-bottom:7px;overflow:hidden;">
+                  <span class="p-btn-sub">⚡ 4K MKV</span>
+                  <span class="p-btn-sub">⚡ MP3 320K</span>
+                  <span class="p-btn-sub">⚡ 720P</span>
+                </div>
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                  <span style="font-family:var(--font-mono);font-size:.68rem;color:var(--ink-dark-muted);">Paste URL or batch…</span>
+                  <span class="p-btn">STOW →</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Screen 2: Visual Quality Deck -->
+            <div class="phone-screen" data-phone-screen="deck">
+              <div style="display:flex;flex-direction:column;gap:9px;">
+                <div class="p-hdr">
+                  <span>QUALITY DECK</span>
+                  <span class="p-badge">YOUTUBE</span>
+                </div>
+                <div class="p-card" style="background:linear-gradient(135deg,#251714,#1A1C20);padding:14px;">
+                  <div style="font-family:var(--font-mono);font-size:.6rem;color:var(--vermilion);">16:9 PREVIEW · 14:22</div>
+                  <div style="font-family:var(--font-display);font-size:.9rem;font-weight:700;margin-top:4px;">Braun &amp; Teenage Engineering Industrial Design</div>
+                </div>
+                <div class="p-grid2">
+                  <div class="p-tile selected">
+                    <div style="font-family:var(--font-mono);font-size:.62rem;color:var(--vermilion);">RECOMMENDED</div>
+                    <div style="font-weight:700;font-size:.86rem;">4K HDR · MKV</div>
+                    <div style="font-family:var(--font-mono);font-size:.6rem;color:var(--ink-dark-muted);">AV1 · 184 MB</div>
+                  </div>
+                  <div class="p-tile">
+                    <div style="font-family:var(--font-mono);font-size:.62rem;color:var(--ink-dark-muted);">COMPAT</div>
+                    <div style="font-weight:700;font-size:.86rem;">1080p · MP4</div>
+                    <div style="font-family:var(--font-mono);font-size:.6rem;color:var(--ink-dark-muted);">H.264 · 62 MB</div>
+                  </div>
+                  <div class="p-tile">
+                    <div style="font-weight:700;font-size:.86rem;">MP3 · 320k</div>
+                    <div style="font-family:var(--font-mono);font-size:.6rem;color:var(--ink-dark-muted);">AUDIO · 18 MB</div>
+                  </div>
+                  <div class="p-tile">
+                    <div style="font-weight:700;font-size:.86rem;">FLAC · Lossless</div>
+                    <div style="font-family:var(--font-mono);font-size:.6rem;color:var(--ink-dark-muted);">AUDIO · 54 MB</div>
+                  </div>
+                </div>
+                <div style="display:flex;flex-wrap:wrap;gap:5px;">
+                  <span class="p-btn-sub">✂ Trim</span>
+                  <span class="p-btn-sub">CC Subs</span>
+                  <span class="p-btn-sub">◈ Cover</span>
+                  <span class="p-btn-sub">🕶 Incognito</span>
+                </div>
+              </div>
+              <div style="text-align:center;">
+                <span class="p-btn" style="display:block;padding:10px;">DOWNLOAD 4K HDR · MKV →</span>
+              </div>
+            </div>
+
+            <!-- Screen 3: Activity Stack Queue -->
+            <div class="phone-screen" data-phone-screen="queue">
+              <div style="display:flex;flex-direction:column;gap:10px;">
+                <div class="p-hdr">
+                  <span>ACTIVITY</span>
+                  <span class="p-badge">● 2 LIVE</span>
+                </div>
+                <div class="p-card" style="display:flex;justify-content:space-between;align-items:center;">
+                  <div>
+                    <div style="font-family:var(--font-mono);font-size:.58rem;color:var(--ink-dark-muted);">LIVE THROUGHPUT</div>
+                    <div style="font-family:var(--font-display);font-size:1.18rem;font-weight:700;color:var(--vermilion);">14.8 MB/s</div>
+                  </div>
+                  <span class="p-btn-sub">PAUSE ALL</span>
+                </div>
+                <div class="p-card">
+                  <div style="display:flex;justify-content:space-between;align-items:center;">
+                    <div style="font-size:.8rem;font-weight:700;">Japan Trip Highlight</div>
+                    <span class="p-badge">7/10 SLIDES</span>
+                  </div>
+                  <div style="font-family:var(--font-mono);font-size:.6rem;color:var(--ink-dark-muted);margin-top:3px;">INSTAGRAM CAROUSEL STACK</div>
+                  <div class="p-seg-bar">
+                    <span class="p-seg on"></span><span class="p-seg on"></span><span class="p-seg on"></span><span class="p-seg on"></span>
+                    <span class="p-seg on"></span><span class="p-seg on"></span><span class="p-seg on"></span><span class="p-seg on"></span>
+                    <span class="p-seg"></span><span class="p-seg"></span><span class="p-seg"></span><span class="p-seg"></span>
+                  </div>
+                </div>
+                <div class="p-card">
+                  <div style="display:flex;justify-content:space-between;align-items:center;">
+                    <div style="font-size:.8rem;font-weight:700;">Lo-Fi Tape Mix.mp3</div>
+                    <span style="font-family:var(--font-mono);font-size:.64rem;color:var(--green);">SAVED</span>
+                  </div>
+                  <div style="font-family:var(--font-mono);font-size:.6rem;color:var(--ink-dark-muted);margin-top:3px;">SOUNDCLOUD · 320 KBPS · 28.4 MB</div>
+                </div>
+              </div>
+              <div style="font-family:var(--font-mono);font-size:.62rem;color:var(--ink-dark-muted);text-align:center;">
+                PAUSE &amp; RESUME PRESERVES .PART FILES
+              </div>
+            </div>
+
+            <!-- Screen 4: Media Vault + Mini-Player -->
+            <div class="phone-screen" data-phone-screen="vault">
+              <div style="display:flex;flex-direction:column;gap:9px;">
+                <div class="p-hdr">
+                  <span>VAULT</span>
+                  <span class="p-badge">48 · 1.4 GB</span>
+                </div>
+                <div style="display:flex;gap:5px;overflow:hidden;">
+                  <span class="p-btn">ALL</span>
+                  <span class="p-btn-sub">VIDEOS</span>
+                  <span class="p-btn-sub">MUSIC</span>
+                  <span class="p-btn-sub">YOUTUBE</span>
+                </div>
+                <div class="p-grid2">
+                  <div class="p-tile" style="min-height:92px;">
+                    <div style="font-family:var(--font-mono);font-size:.58rem;color:var(--vermilion);">16:10 · 14:22</div>
+                    <div style="font-size:.74rem;font-weight:700;margin-top:26px;">Design Talk 4K</div>
+                  </div>
+                  <div class="p-tile" style="min-height:118px;">
+                    <div style="font-family:var(--font-mono);font-size:.58rem;color:var(--green);">9:16 · REEL</div>
+                    <div style="font-size:.74rem;font-weight:700;margin-top:52px;">Tokyo Rain</div>
+                  </div>
+                </div>
+              </div>
+              <div class="p-card" style="border-color:var(--vermilion);display:flex;justify-content:space-between;align-items:center;padding:9px 11px;">
+                <div>
+                  <div style="font-family:var(--font-mono);font-size:.58rem;color:var(--vermilion);">▶ PLAYING · 1.25×</div>
+                  <div style="font-size:.74rem;font-weight:700;">Ambient Synth Podcast</div>
+                </div>
+                <span class="p-btn">❚❚</span>
+              </div>
+            </div>
+
+            <div class="phone-nav" aria-hidden="true">
+              <span class="on" data-phone-nav="stow">STOW</span>
+              <span data-phone-nav="queue">QUEUE</span>
+              <span data-phone-nav="vault">VAULT</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Interactive Supported Link Checker (Boosts Engagement & Dwell Time) -->
+    <section class="section" id="checker">
+      <div class="container">
+        <div class="hw-block">
+          <div class="eyebrow" style="margin-bottom:8px;">INTERACTIVE COMPATIBILITY CHECK</div>
+          <h2 style="font-family:var(--font-display);font-size:1.7rem;margin:0 0 8px;">Will Stow support your link?</h2>
+          <p>Paste any media link or tap a platform below to see Stow’s exact extraction engine and output formats — nothing is sent to any server.</p>
+
+          <div class="checker-form">
+            <input id="link-checker-input" class="checker-input" type="url" placeholder="Paste any YouTube, Instagram, TikTok, Reddit, X, or SoundCloud link…" aria-label="Paste a URL to check Stow compatibility" />
+            <button id="link-checker-btn" class="btn btn-primary" type="button">Check Formats</button>
+          </div>
+
+          <div class="chip-row" aria-label="Sample platforms">
+            <button class="chip-btn active" type="button" data-checker-key="youtube" data-checker-sample="https://www.youtube.com/watch?v=dQw4w9WgXcQ">YouTube 4K</button>
+            <button class="chip-btn" type="button" data-checker-key="instagram" data-checker-sample="https://www.instagram.com/p/C_carousel/">IG Carousel / Highlights</button>
+            <button class="chip-btn" type="button" data-checker-key="tiktok" data-checker-sample="https://www.tiktok.com/@creator/photo/734567890">TikTok Slideshow</button>
+            <button class="chip-btn" type="button" data-checker-key="reddit" data-checker-sample="https://www.reddit.com/r/androiddev/comments/1abc2de/">Reddit Video / Gallery</button>
+            <button class="chip-btn" type="button" data-checker-key="twitter" data-checker-sample="https://x.com/AndroidDev/status/1840000000000000000">X / Twitter</button>
+            <button class="chip-btn" type="button" data-checker-key="soundcloud" data-checker-sample="https://soundcloud.com/artist/track">SoundCloud / Bandcamp</button>
+          </div>
+
+          <div class="checker-result" aria-live="polite">
+            <div>
+              <div id="checker-engine" style="font-family:var(--font-mono);font-size:.72rem;color:var(--vermilion);margin-bottom:6px;"></div>
+              <h3 id="checker-title" style="margin:0 0 6px;">YouTube &amp; YouTube Shorts / Music</h3>
+              <p id="checker-summary"></p>
+            </div>
+            <div>
+              <div style="font-family:var(--font-mono);font-size:.7rem;color:var(--ink-dark-muted);letter-spacing:.06em;text-transform:uppercase;">Available Output Formats</div>
+              <div id="checker-tags" class="format-tags"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tactile Hardware Feature Grid -->
+    <section class="section" id="features">
+      <div class="container">
+        <div class="section-header">
+          <div class="eyebrow">DESIGNED FOR ONE-HANDED SPEED</div>
+          <h2>Built like hardware, not an ad-farm.</h2>
+          <p>Every screen is engineered around thumb ergonomics, fast local extraction, and zero visual clutter.</p>
+        </div>
+
+        <div class="grid-3">
+          <article class="hw-block">
+            <span class="feature-num">01 / DROPZONE</span>
+            <h3>Thumb-First Home</h3>
+            <p>URL dock, Paste, Fetch CTA, and 1-tap Presets sit right above the bottom capsule for effortless one-handed use — with live platform aura and smart clipboard cards.</p>
+          </article>
+          <article class="hw-block">
+            <span class="feature-num">02 / QUALITY DECK</span>
+            <h3>Visual Format Picker</h3>
+            <p>16:9 thumbnail preview paired with tactile 2-column quality tiles (4K HDR MKV, 1080p MP4, MP3 320k, FLAC) plus 1-tap pills for Trim, Subtitles, Cover Art &amp; Incognito.</p>
+          </article>
+          <article class="hw-block">
+            <span class="feature-num">03 / ACTIVITY STACK</span>
+            <h3>Smart Grouped Queue</h3>
+            <p>10-slide Instagram Carousels, Reddit Galleries, TikTok Slideshows, and Playlists collapse into one expandable Stack Card with Pause/Resume preserving <code>.part</code> files.</p>
+          </article>
+          <article class="hw-block">
+            <span class="feature-num">04 / MEDIA VAULT</span>
+            <h3>Masonry Vault + Mini-Player</h3>
+            <p>Aspect-ratio-aware staggered grid (16:10 videos, 9:16 Reels, 1:1 album art) with a persistent Spotify-style Docked Audio Mini-Player and optional Biometric Lock.</p>
+          </article>
+          <article class="hw-block">
+            <span class="feature-num">05 / ENGINE</span>
+            <h3>yt-dlp Nightly + QuickJS</h3>
+            <p>Fast <code>android_vr</code> metadata fetch (~1.2s), bundled QuickJS solver for YouTube challenges, automatic 24h Nightly updates, FFmpeg remuxing, Aria2c, and SponsorBlock.</p>
+          </article>
+          <article class="hw-block">
+            <span class="feature-num">06 / POWER TOOLS</span>
+            <h3>SD Card, Cookies &amp; ReVanced</h3>
+            <p>Save to any custom SAF folder, sort into platform subfolders, generate local <code>cookies.txt</code> via in-app WebView, back up via JSON, or hook into YouTube ReVanced.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Comparison Matrix -->
+    <section class="section" id="compare">
+      <div class="container">
+        <div class="section-header">
+          <div class="eyebrow">ZERO-BS SPEC COMPARISON</div>
+          <h2>Why Android power users switch to Stow.</h2>
+          <p>Compare Stow against typical Play Store downloader apps and web-based download sites.</p>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Capability</th>
+                <th class="highlight">Stow (Open Source)</th>
+                <th>Play Store Downloaders</th>
+                <th>Web Downloader Sites</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>100% On-Device (<code>yt-dlp</code> + <code>FFmpeg</code>)</td>
+                <td class="highlight"><span class="badge-ok">✓ YES</span></td>
+                <td><span class="badge-no">✗ NO</span></td>
+                <td><span class="badge-no">✗ CLOUD PROXY</span></td>
+              </tr>
+              <tr>
+                <td>Zero Ads, Zero Popups, Zero Trackers</td>
+                <td class="highlight"><span class="badge-ok">✓ 100% CLEAN</span></td>
+                <td><span class="badge-no">✗ HEAVY ADS</span></td>
+                <td><span class="badge-no">✗ POPUP ADS</span></td>
+              </tr>
+              <tr>
+                <td>Instagram Carousels &amp; Highlights + Reddit Galleries</td>
+                <td class="highlight"><span class="badge-ok">✓ NATIVE + STACKS</span></td>
+                <td><span class="badge-warn">△ BROKEN / PAID</span></td>
+                <td><span class="badge-warn">△ RATE LIMITED</span></td>
+              </tr>
+              <tr>
+                <td>YouTube 4K HDR MKV, SponsorBlock &amp; Subtitles</td>
+                <td class="highlight"><span class="badge-ok">✓ BUILT-IN</span></td>
+                <td><span class="badge-no">✗ BLOCKED</span></td>
+                <td><span class="badge-warn">△ 720P CAP</span></td>
+              </tr>
+              <tr>
+                <td>Built-In Offline Media Vault &amp; Audio Mini-Player</td>
+                <td class="highlight"><span class="badge-ok">✓ + BIOMETRIC LOCK</span></td>
+                <td><span class="badge-warn">△ BASIC</span></td>
+                <td><span class="badge-no">✗ NONE</span></td>
+              </tr>
+              <tr>
+                <td>Pause / Resume, Clip Trim &amp; Custom SD Card Folder</td>
+                <td class="highlight"><span class="badge-ok">✓ FULL SUPPORT</span></td>
+                <td><span class="badge-no">✗ NO</span></td>
+                <td><span class="badge-no">✗ NO</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Install & Integrations -->
+    <section class="section" id="install">
+      <div class="container">
+        <div class="section-header">
+          <div class="eyebrow">GET STARTED IN 30 SECONDS</div>
+          <h2>Install Stow on Android 10–15.</h2>
+          <p>Download directly from GitHub Releases or keep Stow updated automatically with Obtainium.</p>
+        </div>
+
+        <div class="grid-2">
+          <div class="hw-block">
+            <span class="feature-num">OPTION A · DIRECT APK</span>
+            <h3>Download from GitHub Releases</h3>
+            <p style="margin-bottom:14px;">Pick <strong>arm64-v8a</strong> for almost all modern Android phones (2018+). Every release ships with SHA-256 <code>checksums.txt</code>.</p>
+            <div class="cta-row" style="margin-bottom:0;">
+              <a class="btn btn-primary btn-sm" data-apk-download href="https://github.com/omkarspace/stow/releases/latest">↓ Download arm64 APK</a>
+              <a class="btn btn-dark btn-sm" href="https://github.com/omkarspace/stow/releases" target="_blank" rel="noopener">All Releases &amp; Checksums</a>
+            </div>
+          </div>
+
+          <div class="hw-block">
+            <span class="feature-num">OPTION B · AUTO-UPDATES &amp; REVANCED</span>
+            <h3>Obtainium + YouTube ReVanced</h3>
+            <p>Add <code>https://github.com/omkarspace/stow</code> in <strong>Obtainium</strong> for automatic ABI-matched updates. For <strong>YouTube ReVanced</strong> external downloads, set the package name to:</p>
+            <div class="code-box">com.cleansaver.app</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Short FAQ Preview -->
+    <section class="section" id="faq">
+      <div class="container">
+        <div class="section-header">
+          <div class="eyebrow">QUICK ANSWERS</div>
+          <h2>Frequently asked questions.</h2>
+        </div>
+
+        <div class="faq-list">
+          <details class="faq-item" open>
+            <summary>Is Stow really free with no ads or hidden telemetry?</summary>
+            <div class="faq-body">
+              Yes. Stow is licensed under MIT and contains zero ad SDKs, zero analytics, zero Firebase, and zero Play Services. You can inspect every line of source code on GitHub or read our <a href="./privacy/" style="color:var(--vermilion);text-decoration:underline;">Network Transparency Audit</a>.
+            </div>
+          </details>
+          <details class="faq-item">
+            <summary>How does Stow stay working when YouTube or Instagram changes its API?</summary>
+            <div class="faq-body">
+              Stow bundles <code>yt-dlp</code> with QuickJS and silently updates to the latest <strong>Nightly</strong> channel at most once every 24 hours (or on demand in Settings) — no APK reinstall required.
+            </div>
+          </details>
+          <details class="faq-item">
+            <summary>Why is Stow not on the Google Play Store?</summary>
+            <div class="faq-body">
+              Google Play prohibits apps that can download YouTube videos. Like Seal, YTDLnis, and NewPipe, Stow is distributed openly via GitHub Releases and Obtainium with verifiable SHA-256 checksums.
+            </div>
+          </details>
+        </div>
+
+        <div style="margin-top:20px;">
+          <a class="btn btn-dark btn-sm" href="./faq/">Read Full FAQ →</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <a class="brand" href="./" style="margin-bottom:10px;">
+            <img src="./favicon.svg" alt="Stow logo" width="28" height="28" />
+            <span>STOW®</span>
+          </a>
+          <p style="color:var(--ink-dark-muted);font-size:.9rem;margin:0;max-width:320px;">
+            Free, open-source, 100% on-device universal media downloader for Android. Built with Kotlin, Jetpack Compose, yt-dlp, QuickJS &amp; FFmpeg.
+          </p>
+        </div>
+        <div class="footer-col">
+          <h4>Product</h4>
+          <ul>
+            <li><a href="./#features">Features</a></li>
+            <li><a href="./supported-sites/">Supported Sites</a></li>
+            <li><a href="./#compare">Compare</a></li>
+            <li><a href="./#install">Install Guide</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h4>Trust &amp; Help</h4>
+          <ul>
+            <li><a href="./privacy/">Privacy &amp; Network Audit</a></li>
+            <li><a href="./faq/">FAQ</a></li>
+            <li><a href="https://github.com/omkarspace/stow/blob/main/SECURITY.md" target="_blank" rel="noopener">Security Policy</a></li>
+            <li><a href="https://github.com/omkarspace/stow/issues" target="_blank" rel="noopener">Report an Issue</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h4>Open Source</h4>
+          <ul>
+            <li><a href="https://github.com/omkarspace/stow" target="_blank" rel="noopener">GitHub Repository</a></li>
+            <li><a href="https://github.com/omkarspace/stow/releases/latest" target="_blank" rel="noopener">Latest Release</a></li>
+            <li><a href="https://github.com/omkarspace/stow/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>STOW® · 100% ON-DEVICE · ZERO TRACKERS · MIT LICENSE</span>
+        <span>Respect creator rights &amp; copyright laws when saving media for offline personal use.</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="./app.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy &amp; Network Transparency Audit — Stow Android Downloader</title>
+  <meta name="description" content="Stow runs 100% on-device with zero ads, zero trackers, zero analytics, zero Play Services, strict TLS certificate checks, Biometric Vault Lock, Incognito Mode, and optional local-only cookies." />
+  <link rel="canonical" href="https://omkarspace.github.io/stow/privacy/" />
+  <meta name="theme-color" content="#111214" />
+  <meta property="og:type" content="article" />
+  <meta property="og:url" content="https://omkarspace.github.io/stow/privacy/" />
+  <meta property="og:title" content="Privacy & Network Audit — Stow® for Android" />
+  <meta property="og:description" content="Zero ads, zero trackers, zero proxy servers. Inspect every network call Stow makes and every privacy protection built in." />
+  <meta property="og:image" content="https://omkarspace.github.io/stow/assets/og-card.jpg" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:image" content="https://omkarspace.github.io/stow/assets/og-card.jpg" />
+  <link rel="icon" type="image/svg+xml" href="../favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../styles.css" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+      { "@type": "ListItem", "position": 1, "name": "Stow Home", "item": "https://omkarspace.github.io/stow/" },
+      { "@type": "ListItem", "position": 2, "name": "Privacy & Network Audit", "item": "https://omkarspace.github.io/stow/privacy/" }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container nav-inner">
+      <a class="brand" href="../">
+        <img src="../favicon.svg" alt="Stow logo" width="32" height="32" />
+        <span>STOW®</span>
+        <span class="live-led">ON-DEVICE</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="../#features">Features</a>
+        <a href="../supported-sites/">Supported Sites</a>
+        <a href="../#compare">Compare</a>
+        <a href="./" aria-current="page">Privacy</a>
+        <a href="../faq/">FAQ</a>
+      </nav>
+      <div class="nav-actions">
+        <button class="icon-btn" type="button" data-theme-toggle aria-label="Toggle theme">☾</button>
+        <a class="btn btn-primary btn-sm" data-apk-download href="https://github.com/omkarspace/stow/releases/latest">Download APK</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="section">
+    <div class="container">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../">Stow</a> <span>/</span> <span>Privacy &amp; Network Audit</span>
+      </nav>
+
+      <div class="section-header">
+        <div class="eyebrow">ZERO TELEMETRY · ZERO PROXY SERVERS</div>
+        <h1>100% on-device privacy &amp; network transparency.</h1>
+        <p>Unlike cloud downloader sites or Play Store wrappers, Stow never proxies your URLs, never collects analytics, and ships zero proprietary tracking SDKs.</p>
+      </div>
+
+      <div class="grid-2" style="margin-bottom:24px;">
+        <article class="hw-block">
+          <span class="feature-num">01 / ZERO TRACKING</span>
+          <h3>What Stow NEVER Includes</h3>
+          <p>Zero Google Analytics, zero Firebase, zero Crashlytics, zero AdMob, zero Play Services, zero account registration, and zero cloud backup servers.</p>
+        </article>
+        <article class="hw-block">
+          <span class="feature-num">02 / BIOMETRIC VAULT &amp; INCOGNITO</span>
+          <h3>On-Device Privacy Guards</h3>
+          <p>Lock your Media Vault with Fingerprint, Face, or Device PIN (enables Android <code>FLAG_SECURE</code> screenshot blocking and hides Home recents). Toggle <strong>Incognito Mode</strong> per download or globally to skip Room DB history completely.</p>
+        </article>
+        <article class="hw-block">
+          <span class="feature-num">03 / STRICT SECURITY</span>
+          <h3>Verified TLS &amp; Hardened Engine</h3>
+          <p>Every <code>yt-dlp</code> and OkHttp connection enforces standard TLS certificate verification. Custom flags and imported backup JSON files automatically strip dangerous shell/file-access options (such as <code>--exec</code> or <code>--cookies</code>).</p>
+        </article>
+        <article class="hw-block">
+          <span class="feature-num">04 / LOCAL-ONLY COOKIES</span>
+          <h3>Optional Burner Cookie Storage</h3>
+          <p>When you optionally use the in-app Cookie Generator for age-restricted YouTube videos or Instagram Highlights, Netscape cookies are stored strictly in app-private storage (<code>filesDir/cookies.txt</code>). Tapping <strong>Delete Stored Cookies</strong> wipes both <code>cookies.txt</code> and Android’s WebView CookieManager.</p>
+        </article>
+      </div>
+
+      <div class="hw-block">
+        <span class="feature-num">COMPLETE NETWORK AUDIT</span>
+        <h3>Every Network Connection Stow Can Make</h3>
+        <ul style="color:var(--ink-dark-muted);padding-left:20px;margin:12px 0 0;display:flex;flex-direction:column;gap:8px;">
+          <li><strong style="color:#fff;">Media URLs you paste or share:</strong> Connected directly from your phone to the target site/CDN using your device’s own network. (Optional clipboard prefetch runs only if you explicitly turn ON <em>Clipboard Auto-Detect</em> and <em>Incognito Mode</em> is OFF.)</li>
+          <li><strong style="color:#fff;">yt-dlp Nightly Engine Update:</strong> Checks official GitHub Releases at most once every 24 hours (or when you tap <em>Update yt-dlp Engine</em> in Settings) so extractors stay working.</li>
+          <li><strong style="color:#fff;">App Update Check / Parser Rules Sync (manual buttons only):</strong> Queries <code>github.com/omkarspace/stow</code> only when you press the button in Settings.</li>
+          <li><strong style="color:#fff;">This Website:</strong> Static HTML/CSS/JS hosted on GitHub Pages with zero cookies and zero analytics scripts.</li>
+        </ul>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-bottom" style="border-top:none;padding-top:0;">
+        <span>STOW® · 100% ON-DEVICE · MIT LICENSE</span>
+        <span><a href="../">Home</a> · <a href="../supported-sites/">Supported Sites</a> · <a href="../faq/">FAQ</a> · <a href="https://github.com/omkarspace/stow" target="_blank" rel="noopener">GitHub</a></span>
+      </div>
+    </div>
+  </footer>
+  <script src="../app.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Supported Sites &amp; Formats — Stow Android Media Downloader (1,000+ Platforms)</title>
+  <meta name="description" content="Complete matrix of websites and content formats supported by Stow on Android: YouTube 4K MKV & Shorts, Instagram Carousels & Highlights, TikTok slideshows, Reddit video+audio & galleries, X, Threads, SoundCloud, and 1,000+ yt-dlp sites." />
+  <link rel="canonical" href="https://omkarspace.github.io/stow/supported-sites/" />
+  <meta name="theme-color" content="#111214" />
+  <meta property="og:type" content="article" />
+  <meta property="og:url" content="https://omkarspace.github.io/stow/supported-sites/" />
+  <meta property="og:title" content="Supported Sites & Formats — Stow® for Android" />
+  <meta property="og:description" content="Searchable matrix of 1,000+ sites, carousels, highlights, galleries, and lossless audio formats supported 100% on-device by Stow." />
+  <meta property="og:image" content="https://omkarspace.github.io/stow/assets/og-card.jpg" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:image" content="https://omkarspace.github.io/stow/assets/og-card.jpg" />
+  <link rel="icon" type="image/svg+xml" href="../favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../styles.css" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+      { "@type": "ListItem", "position": 1, "name": "Stow Home", "item": "https://omkarspace.github.io/stow/" },
+      { "@type": "ListItem", "position": 2, "name": "Supported Sites", "item": "https://omkarspace.github.io/stow/supported-sites/" }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container nav-inner">
+      <a class="brand" href="../">
+        <img src="../favicon.svg" alt="Stow logo" width="32" height="32" />
+        <span>STOW®</span>
+        <span class="live-led">ON-DEVICE</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="../#features">Features</a>
+        <a href="./" aria-current="page">Supported Sites</a>
+        <a href="../#compare">Compare</a>
+        <a href="../privacy/">Privacy</a>
+        <a href="../faq/">FAQ</a>
+      </nav>
+      <div class="nav-actions">
+        <button class="icon-btn" type="button" data-theme-toggle aria-label="Toggle theme">☾</button>
+        <a class="btn btn-primary btn-sm" data-apk-download href="https://github.com/omkarspace/stow/releases/latest">Download APK</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="section">
+    <div class="container">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../">Stow</a> <span>/</span> <span>Supported Sites &amp; Formats</span>
+      </nav>
+
+      <div class="section-header">
+        <div class="eyebrow">1,000+ WEBSITES · NATIVE + YT-DLP NIGHTLY</div>
+        <h1>Supported sites &amp; content formats.</h1>
+        <p>Stow combines ultra-fast native social extractors (~200ms for carousels, galleries &amp; slideshows) with embedded <code>yt-dlp</code> Nightly + QuickJS + FFmpeg for 1,000+ video and audio platforms.</p>
+      </div>
+
+      <div class="hw-block" style="margin-bottom:24px;padding:18px 20px;">
+        <input id="site-matrix-search" class="checker-input" style="width:100%;" type="search" placeholder="Filter platforms or formats (e.g., Instagram, Carousel, Highlights, 4K MKV, FLAC, Reddit GIF, TikTok)…" aria-label="Filter supported platforms" />
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Platform</th>
+              <th>Supported Content Formats</th>
+              <th>Output Quality &amp; Features</th>
+              <th>Login Needed?</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr data-site-row="youtube shorts music 4k hdr mkv mp4 playlists live sponsorblock subtitles mp3 flac">
+              <td><strong>YouTube / Shorts / Music</strong></td>
+              <td>Standard Videos, Shorts, Playlists, Live Streams, Music Tracks</td>
+              <td>4K/8K HDR MKV (VP9/AV1), 1080p MP4, MP3 320k, M4A, FLAC, Subtitles, Chapters, SponsorBlock, Clip Trim</td>
+              <td><span class="badge-ok">NO (Public)</span></td>
+            </tr>
+            <tr data-site-row="instagram reels posts photo carousel multi-slide highlights stories audio cover">
+              <td><strong>Instagram</strong></td>
+              <td>Reels, Single Photos, Multi-Slide Carousels (Photo + Video), Story Highlights</td>
+              <td>HD MP4, Full-Res JPG/PNG, Collapsible Activity Stack, Audio (.m4a) &amp; Cover extraction</td>
+              <td><span class="badge-warn">Public: NO · Highlights: Local Cookie</span></td>
+            </tr>
+            <tr data-site-row="tiktok video watermark-free photo slideshow carousel audio short link vt vm">
+              <td><strong>TikTok</strong></td>
+              <td>HD Videos (no watermark), Multi-Photo Slideshows, Short links (<code>vt/vm.tiktok.com</code>)</td>
+              <td>Watermark-Free HD MP4, All Slideshow Photos in Stack, MP3/M4A Audio</td>
+              <td><span class="badge-ok">NO</span></td>
+            </tr>
+            <tr data-site-row="reddit dash video audio mux gallery multi-image gif crosspost mobile share /s/ redd.it">
+              <td><strong>Reddit</strong></td>
+              <td>DASH Videos (auto-muxed audio), Multi-Image Galleries, Animated GIFs, Crossposts, Mobile <code>/s/</code> Links</td>
+              <td>Muxed MP4 (Video+Audio), Original GIF/PNG/JPG, Activity Stack</td>
+              <td><span class="badge-ok">NO</span></td>
+            </tr>
+            <tr data-site-row="x twitter video gif multi-photo tweet fxtwitter vxtwitter">
+              <td><strong>X (Twitter)</strong></td>
+              <td>HD Videos, GIFs, Multi-Photo Tweets, <code>vxtwitter</code> / <code>fxtwitter</code> links</td>
+              <td>Highest-bitrate MP4, Multi-Photo Stack, Cover &amp; Audio</td>
+              <td><span class="badge-ok">NO</span></td>
+            </tr>
+            <tr data-site-row="threads meta video photo carousel">
+              <td><strong>Threads</strong></td>
+              <td>Videos, Photos, Carousels (<code>/post/</code> &amp; <code>/t/</code>)</td>
+              <td>HD MP4 &amp; Full-Res Photos</td>
+              <td><span class="badge-ok">NO</span></td>
+            </tr>
+            <tr data-site-row="pinterest pin video image pin.it">
+              <td><strong>Pinterest</strong></td>
+              <td>Video Pins, Idea Pins, High-Res Images, <code>pin.it</code> short links</td>
+              <td>Original HD MP4 &amp; Full-Res Images</td>
+              <td><span class="badge-ok">NO</span></td>
+            </tr>
+            <tr data-site-row="soundcloud bandcamp mixcloud audio music sets albums mp3 flac opus m4a">
+              <td><strong>SoundCloud / Bandcamp / Mixcloud</strong></td>
+              <td>Single Tracks, DJ Sets, Albums &amp; Playlists</td>
+              <td>MP3 320k, M4A Original, FLAC, OPUS + Embedded Cover Art &amp; Metadata (Offline Mini-Player)</td>
+              <td><span class="badge-ok">NO</span></td>
+            </tr>
+            <tr data-site-row="vimeo twitch clips vods dailymotion bilibili bluesky facebook loom kick 1000+">
+              <td><strong>Vimeo, Twitch, Facebook, Bluesky, Dailymotion, Bilibili &amp; 1,000+ more</strong></td>
+              <td>Public Videos, Clips, VODs, Live Recordings, Podcasts &amp; Direct Media Streams</td>
+              <td>Full Quality Deck, MKV/MP4, Audio Extraction, Subtitles, Pause/Resume &amp; Aria2c</td>
+              <td><span class="badge-ok">NO (Optional Local Cookies)</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="hw-block" style="margin-top:28px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:16px;">
+        <div>
+          <h3>Ready to save media 100% locally?</h3>
+          <p>Download Stow for Android 10–15 — free, open-source, and zero ads forever.</p>
+        </div>
+        <a class="btn btn-primary" data-apk-download href="https://github.com/omkarspace/stow/releases/latest">↓ Download Latest APK</a>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-bottom" style="border-top:none;padding-top:0;">
+        <span>STOW® · 100% ON-DEVICE · MIT LICENSE</span>
+        <span><a href="../">Home</a> · <a href="../privacy/">Privacy</a> · <a href="../faq/">FAQ</a> · <a href="https://github.com/omkarspace/stow" target="_blank" rel="noopener">GitHub</a></span>
+      </div>
+    </div>
+  </footer>
+  <script src="../app.js" defer></script>
+</body>
+</html>

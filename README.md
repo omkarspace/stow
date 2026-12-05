@@ -8,14 +8,15 @@
 
 **Save videos, Reels, Shorts, photos, and MP3/M4A audio from 1,000+ platforms — powered by on-device `yt-dlp` + `FFmpeg`, with zero ads, zero logins, zero tracking, and zero cloud servers.**
 
-[![Latest Release](https://img.shields.io/github/v/release/omkarspace/stow?style=for-the-badge&color=D4CDFF&labelColor=071E1F)](https://github.com/omkarspace/stow/releases/latest)
-[![Android CI](https://img.shields.io/github/actions/workflow/status/omkarspace/stow/ci.yml?style=for-the-badge&label=CI&color=7CE3B0&labelColor=071E1F)](https://github.com/omkarspace/stow/actions)
-[![License: MIT](https://img.shields.io/github/license/omkarspace/stow?style=for-the-badge&color=F5F4F0&labelColor=071E1F)](LICENSE)
-[![Downloads](https://img.shields.io/github/downloads/omkarspace/stow/total?style=for-the-badge&color=D4CDFF&labelColor=071E1F)](https://github.com/omkarspace/stow/releases)
-[![Android API](https://img.shields.io/badge/Android-10--15%20(API%2029--35)-F5F4F0?style=for-the-badge&labelColor=071E1F)](https://github.com/omkarspace/stow/releases/latest)
-[![Kotlin](https://img.shields.io/badge/Kotlin-2.0%20%2B%20Compose-D4CDFF?style=for-the-badge&labelColor=071E1F)](https://kotlinlang.org)
+[![Website](https://img.shields.io/badge/Website-omkarspace.github.io%2Fstow-FF4D1C?style=for-the-badge&labelColor=111214)](https://omkarspace.github.io/stow/)
+[![Latest Release](https://img.shields.io/github/v/release/omkarspace/stow?style=for-the-badge&color=FF4D1C&labelColor=111214)](https://github.com/omkarspace/stow/releases/latest)
+[![Android CI](https://img.shields.io/github/actions/workflow/status/omkarspace/stow/ci.yml?style=for-the-badge&label=CI&color=3CD08C&labelColor=111214)](https://github.com/omkarspace/stow/actions)
+[![License: MIT](https://img.shields.io/github/license/omkarspace/stow?style=for-the-badge&color=F2F0E9&labelColor=111214)](LICENSE)
+[![Downloads](https://img.shields.io/github/downloads/omkarspace/stow/total?style=for-the-badge&color=FF4D1C&labelColor=111214)](https://github.com/omkarspace/stow/releases)
+[![Android API](https://img.shields.io/badge/Android-10--15%20(API%2029--35)-F2F0E9?style=for-the-badge&labelColor=111214)](https://github.com/omkarspace/stow/releases/latest)
+[![Kotlin](https://img.shields.io/badge/Kotlin-2.0%20%2B%20Compose-FF4D1C?style=for-the-badge&labelColor=111214)](https://kotlinlang.org)
 
-[Download Latest APK](https://github.com/omkarspace/stow/releases/latest) · [Features](#key-features) · [Screenshots](#interface-showcase) · [Supported Sites](#supported-platforms) · [FAQ](#frequently-asked-questions)
+[**🌐 Official Website**](https://omkarspace.github.io/stow/) · [**↓ Download Latest APK**](https://github.com/omkarspace/stow/releases/latest) · [Supported Sites](https://omkarspace.github.io/stow/supported-sites/) · [Privacy Audit](https://omkarspace.github.io/stow/privacy/) · [FAQ](https://omkarspace.github.io/stow/faq/)
 
 </div>
 
@@ -29,10 +30,12 @@
 ## Interface Showcase
 
 <div align="center">
-  <img src="docs/assets/stow-screens.svg" alt="Stow Android App Screens — Home, Format Picker Bottom Sheet, Live Download Queue, and Full-Bleed Media Library" width="100%" />
+  <a href="https://omkarspace.github.io/stow/">
+    <img src="docs/assets/og-card.jpg" alt="Stow® — Tactile Hardware Open-Source Android Video & Audio Downloader" width="100%" />
+  </a>
 </div>
 
-*Designed with a calm **Neo-Swiss** visual language (`#F5F4F0` bone canvas, `#071E1F` deep pine blocks, `#D4CDFF` lavender accents) and bundled offline **Space Grotesk**, **Plus Jakarta Sans**, and **JetBrains Mono** typography.*
+*Designed with a **Tactile Hardware** visual identity (Ceramic `#F2F0E9`, Matte Charcoal `#111214`, Signal Vermilion `#FF4D1C`, dot-matrix canvas) featuring a **Thumb-First Dropzone**, **Visual Quality Deck**, **Activity Stack Queue**, and **Editorial Media Vault + Docked Audio Mini-Player** — using bundled offline **Space Grotesk**, **Plus Jakarta Sans**, and **JetBrains Mono** typography.*
 
 ---
 
@@ -145,7 +148,7 @@ flowchart LR
 ```bash
 # 1. Clone the repository
 git clone https://github.com/omkarspace/stow.git
-cd cleansaver
+cd stow
 
 # 2. Run unit tests
 ./gradlew test
