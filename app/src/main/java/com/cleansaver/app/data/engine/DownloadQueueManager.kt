@@ -263,7 +263,7 @@ class DownloadQueueManager(
                 platform = candidate.platform.displayName,
                 durationSec = 0,
                 thumbnailUrl = candidate.thumbnailUrl ?: candidate.downloadUrl.takeIf { candidate.mediaType == MediaType.IMAGE },
-                sourceUrl = candidate.sourceUrl,
+                sourceUrl = candidate.sourceUrl.orEmpty(),
                 description = candidate.caption,
                 videoFormats = emptyList(),
                 audioFormats = emptyList()
@@ -498,7 +498,7 @@ class DownloadQueueManager(
             mediaStoreUri = saved.mediaStoreUri,
             fileName = saved.fileName,
             fileSizeBytes = saved.fileSize,
-            sourceUrl = candidate.sourceUrl,
+            sourceUrl = candidate.sourceUrl.orEmpty(),
             createdAtMs = System.currentTimeMillis(),
             title = task.mediaInfo.title,
             durationSec = 0,
